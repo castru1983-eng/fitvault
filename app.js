@@ -108,6 +108,8 @@
   };
 
   let syncConfig = {
+    provider: '', // 'vercel' | 'gist' | ''
+    simpleKey: '',
     token: '',
     gistId: '',
     autoSync: true,
@@ -148,6 +150,10 @@
     syncStatusBadge: document.getElementById('syncStatusBadge'),
     syncStatusText: document.getElementById('syncStatusText'),
     cloudLastSync: document.getElementById('cloudLastSync'),
+    simpleSyncKeyInput: document.getElementById('simpleSyncKeyInput'),
+    toggleSimpleKeyBtn: document.getElementById('toggleSimpleKeyBtn'),
+    simpleSyncConnectBtn: document.getElementById('simpleSyncConnectBtn'),
+    copyPairLinkBtn: document.getElementById('copyPairLinkBtn'),
     gistTokenInput: document.getElementById('gistTokenInput'),
     toggleTokenBtn: document.getElementById('toggleTokenBtn'),
     gistIdInput: document.getElementById('gistIdInput'),
@@ -297,6 +303,8 @@
       if (!raw) return;
       const parsed = JSON.parse(raw);
       syncConfig = {
+        provider: parsed.provider || (parsed.token ? 'gist' : parsed.simpleKey ? 'vercel' : ''),
+        simpleKey: parsed.simpleKey || '',
         token: parsed.token || '',
         gistId: parsed.gistId || '',
         autoSync: parsed.autoSync !== false,
@@ -311,12 +319,18 @@
     localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(syncConfig));
   }
 
+  function isCloudConfigured() {
+    if (syncConfig.provider === 'vercel') return Boolean(syncConfig.simpleKey);
+    if (syncConfig.provider === 'gist') return Boolean(syncConfig.token && syncConfig.gistId);
+    return false;
+  }
+
   function saveState(options = {}) {
     if (!options.preserveTimestamp) {
       state.updatedAt = Date.now();
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (!options.skipCloud && syncConfig.token && syncConfig.gistId && syncConfig.autoSync) {
+    if (!options.skipCloud && isCloudConfigured() && syncConfig.autoSync) {
       scheduleAutoPush();
     }
   }
@@ -809,16 +823,14 @@
   }
 
   function renderSyncUI() {
+    els.simpleSyncKeyInput.value = syncConfig.simpleKey;
     els.gistTokenInput.value = syncConfig.token;
     els.gistIdInput.value = syncConfig.gistId;
     els.autoSyncCheck.checked = syncConfig.autoSync;
 
-    if (!syncConfig.token) {
-      setSyncBadge('idle', '本機模式');
+    if (!isCloudConfigured()) {
+      setSyncBadge('idle', syncConfig.provider === 'gist' && syncConfig.token ? '待建立雲端' : '本機模式');
       els.cloudLastSync.textContent = '尚未設定';
-    } else if (!syncConfig.gistId) {
-      setSyncBadge('idle', '待建立雲端');
-      els.cloudLastSync.textContent = '尚未建立 Gist';
     } else {
       setSyncBadge('synced', '雲端已連線');
       els.cloudLastSync.textContent = syncConfig.lastSyncedAt
@@ -878,8 +890,47 @@
     return parsed && Array.isArray(parsed.videos) ? parsed : null;
   }
 
+  async function vercelSyncGet(key) {
+    const res = await fetch(`/api/sync?key=${encodeURIComponent(key)}`);
+    if (res.status === 404) return null;
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+    return json.data || null;
+  }
+
+  async function vercelSyncSet(key, data) {
+    const res = await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, data })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+    return json;
+  }
+
   async function pushToCloud({ silent = false } = {}) {
-    if (!syncConfig.token || syncInProgress) return;
+    if (syncInProgress) return;
+    if (syncConfig.provider === 'vercel') {
+      if (!syncConfig.simpleKey) return;
+      syncInProgress = true;
+      setSyncBadge('syncing', '上傳中...');
+      try {
+        await vercelSyncSet(syncConfig.simpleKey, state);
+        syncConfig.lastSyncedAt = Date.now();
+        saveSyncConfig();
+        renderSyncUI();
+        if (!silent) showToast('☁️ 已同步上傳到雲端！');
+      } catch (err) {
+        setSyncBadge('error', '同步失敗');
+        if (!silent) showToast(`❌ 同步失敗：${err.message}`);
+      } finally {
+        syncInProgress = false;
+      }
+      return;
+    }
+
+    if (!syncConfig.token) return;
     syncInProgress = true;
     setSyncBadge('syncing', '上傳中...');
 
@@ -949,7 +1000,47 @@
   }
 
   async function syncTwoWay({ silent = false } = {}) {
-    if (!syncConfig.token || syncInProgress) return;
+    if (syncInProgress) return;
+
+    if (syncConfig.provider === 'vercel') {
+      if (!syncConfig.simpleKey) return;
+      syncInProgress = true;
+      setSyncBadge('syncing', '同步中...');
+      try {
+        const cloudData = await vercelSyncGet(syncConfig.simpleKey);
+        if (!cloudData) {
+          syncInProgress = false;
+          await pushToCloud({ silent });
+          return;
+        }
+        const cloudTime = Number(cloudData.updatedAt) || 0;
+        const localTime = Number(state.updatedAt) || 0;
+        if (cloudTime > localTime) {
+          applyCloudState(cloudData);
+          syncConfig.lastSyncedAt = Date.now();
+          saveSyncConfig();
+          renderSyncUI();
+          if (!silent) showToast('⬇️ 已從雲端拉取最新更新！');
+        } else if (localTime > cloudTime) {
+          syncInProgress = false;
+          await pushToCloud({ silent });
+          return;
+        } else {
+          syncConfig.lastSyncedAt = Date.now();
+          saveSyncConfig();
+          renderSyncUI();
+          if (!silent) showToast('✅ 資料已是最新狀態');
+        }
+      } catch (err) {
+        setSyncBadge('error', '同步失敗');
+        if (!silent) showToast(`❌ 同步失敗：${err.message}`);
+      } finally {
+        syncInProgress = false;
+      }
+      return;
+    }
+
+    if (!syncConfig.token) return;
 
     if (!syncConfig.gistId) {
       await pushToCloud({ silent });
@@ -1212,10 +1303,44 @@
 
     // Cloud Sync Events
     els.syncStatusBadge.addEventListener('click', () => {
-      if (syncConfig.token) {
+      if (isCloudConfigured()) {
         syncTwoWay({ silent: false });
       } else {
         switchTab('sync');
+      }
+    });
+
+    els.toggleSimpleKeyBtn.addEventListener('click', () => {
+      const isPass = els.simpleSyncKeyInput.type === 'password';
+      els.simpleSyncKeyInput.type = isPass ? 'text' : 'password';
+      els.toggleSimpleKeyBtn.textContent = isPass ? '隱藏' : '顯示';
+    });
+
+    els.simpleSyncConnectBtn.addEventListener('click', () => {
+      const key = els.simpleSyncKeyInput.value.trim();
+      if (key.length < 4) {
+        showToast('同步密碼請至少輸入 4 個字元');
+        return;
+      }
+      syncConfig.provider = 'vercel';
+      syncConfig.simpleKey = key;
+      syncConfig.autoSync = els.autoSyncCheck.checked;
+      saveSyncConfig();
+      syncTwoWay({ silent: false });
+    });
+
+    els.copyPairLinkBtn.addEventListener('click', async () => {
+      const key = els.simpleSyncKeyInput.value.trim() || syncConfig.simpleKey;
+      if (key.length < 4) {
+        showToast('請先輸入至少 4 個字元的同步密碼');
+        return;
+      }
+      const pairUrl = `${window.location.origin}${window.location.pathname}#sync_key=${encodeURIComponent(key)}`;
+      try {
+        await navigator.clipboard.writeText(pairUrl);
+        showToast('🔗 已複製配對連結！傳給另一台裝置點開即可自動同步');
+      } catch {
+        prompt('複製下方配對連結傳給另一台裝置：', pairUrl);
       }
     });
 
@@ -1232,6 +1357,7 @@
         showToast('請先輸入 GitHub Personal Access Token');
         return;
       }
+      syncConfig.provider = 'gist';
       syncConfig.token = token;
       syncConfig.gistId = gistId;
       syncConfig.autoSync = els.autoSyncCheck.checked;
@@ -1246,6 +1372,7 @@
         showToast('請先輸入 GitHub Token');
         return;
       }
+      syncConfig.provider = 'gist';
       syncConfig.token = token;
       syncConfig.gistId = gistId;
       syncConfig.autoSync = els.autoSyncCheck.checked;
@@ -1261,6 +1388,7 @@
         return;
       }
       if (!confirm('確定要用雲端的資料覆蓋目前本機的內容嗎？')) return;
+      syncConfig.provider = 'gist';
       syncConfig.token = token;
       syncConfig.gistId = gistId;
       syncConfig.autoSync = els.autoSyncCheck.checked;
@@ -1269,15 +1397,15 @@
     });
 
     els.disconnectCloudBtn.addEventListener('click', () => {
-      if (!confirm('確定要解除此裝置的雲端同步設定嗎？（不會刪除本機資料或雲端 Gist）')) return;
-      syncConfig = { token: '', gistId: '', autoSync: true, lastSyncedAt: 0 };
+      if (!confirm('確定要解除此裝置的雲端同步設定嗎？（不會刪除本機或雲端資料）')) return;
+      syncConfig = { provider: '', simpleKey: '', token: '', gistId: '', autoSync: true, lastSyncedAt: 0 };
       saveSyncConfig();
       renderSyncUI();
       showToast('🔌 已解除雲端連線');
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && syncConfig.token && syncConfig.gistId && syncConfig.autoSync) {
+      if (document.visibilityState === 'visible' && isCloudConfigured() && syncConfig.autoSync) {
         syncTwoWay({ silent: true });
       }
     });
@@ -1334,14 +1462,29 @@
     });
   }
 
+  function handlePairHash() {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#sync_key=')) return;
+    const key = decodeURIComponent(hash.slice('#sync_key='.length)).trim();
+    if (key.length >= 4) {
+      syncConfig.provider = 'vercel';
+      syncConfig.simpleKey = key;
+      syncConfig.autoSync = true;
+      saveSyncConfig();
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      showToast('🔗 已透過配對連結連線，正在同步...');
+    }
+  }
+
   // ---------- Init ----------
   loadState();
   loadSyncConfig();
+  handlePairHash();
   bindEvents();
   renderLibrary();
   renderPlanner();
   renderSyncUI();
-  if (syncConfig.token && syncConfig.gistId && syncConfig.autoSync) {
+  if (isCloudConfigured() && syncConfig.autoSync) {
     syncTwoWay({ silent: true });
   }
 })();
