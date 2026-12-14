@@ -26,6 +26,18 @@
     { key: 'sun', name: '週日' }
   ];
 
+  const DEFAULT_EQUIPMENT = [
+    '徒手',
+    '啞鈴',
+    '槓鈴',
+    '壺鈴',
+    '跳繩',
+    '彈力帶',
+    '機械式',
+    '單槓/雙槓',
+    '瑜珈墊'
+  ];
+
   const DEMO_VIDEOS = [
     {
       id: 'demo-1',
@@ -33,7 +45,7 @@
       title: '標準伏地挺身與胸肌發力技巧',
       channel: 'Calisthenicmovement',
       parts: ['胸', '手臂'],
-      duration: '8 分鐘',
+      equipment: '徒手',
       level: '新手友善',
       notes: '手肘不要外張超過 45 度，核心全程收緊。',
       createdAt: Date.now() - 600000
@@ -44,7 +56,7 @@
       title: '完美引體向上 / 背部下拉動作解析',
       channel: 'Jeff Nippard',
       parts: ['背', '手臂'],
-      duration: '12 分鐘',
+      equipment: '單槓/雙槓',
       level: '中階',
       notes: '先做肩胛骨下沉再拉起，避免斜方肌過度代償。',
       createdAt: Date.now() - 500000
@@ -55,7 +67,7 @@
       title: '深蹲與下肢訓練常見錯誤修正',
       channel: 'Squat University',
       parts: ['腿', '核心'],
-      duration: '10 分鐘',
+      equipment: '槓鈴',
       level: '新手友善',
       notes: '重心平均踩在腳掌，膝蓋順著腳尖方向推出。',
       createdAt: Date.now() - 400000
@@ -66,7 +78,7 @@
       title: '啞鈴肩推與側平舉：打造立體肩膀',
       channel: 'Peeta 葛格',
       parts: ['肩'],
-      duration: '11 分鐘',
+      equipment: '啞鈴',
       level: '中階',
       notes: '側平舉時手肘微彎、小拇指不要刻意高過大拇指。',
       createdAt: Date.now() - 300000
@@ -77,7 +89,7 @@
       title: '10 分鐘核心穩定與腹肌訓練',
       channel: 'FitnessBlender',
       parts: ['核心', '全身/有氧'],
-      duration: '10 分鐘',
+      equipment: '瑜珈墊',
       level: '新手友善',
       notes: '下背貼緊地面，呼吸配合發力吐氣。',
       createdAt: Date.now() - 200000
@@ -88,7 +100,7 @@
       title: '練後全身伸展與髖關節放鬆流程',
       channel: 'Mady Morrison',
       parts: ['伸展/恢復'],
-      duration: '15 分鐘',
+      equipment: '瑜珈墊',
       level: '不限',
       notes: '每個動作停留 30-45 秒，保持深呼吸。',
       createdAt: Date.now() - 100000
@@ -180,7 +192,8 @@
     videoChannel: document.getElementById('videoChannel'),
     channelDatalist: document.getElementById('channelDatalist'),
     modalBodyParts: document.getElementById('modalBodyParts'),
-    videoDuration: document.getElementById('videoDuration'),
+    videoEquipment: document.getElementById('videoEquipment'),
+    equipmentDatalist: document.getElementById('equipmentDatalist'),
     videoLevel: document.getElementById('videoLevel'),
     videoNotes: document.getElementById('videoNotes'),
 
@@ -458,6 +471,14 @@
     els.channelDatalist.innerHTML = channels
       .map(ch => `<option value="${escapeHtml(ch)}">`)
       .join('');
+
+    const equipSet = new Set(DEFAULT_EQUIPMENT);
+    state.videos.forEach(v => {
+      if (v.equipment && v.equipment.trim()) equipSet.add(v.equipment.trim());
+    });
+    els.equipmentDatalist.innerHTML = Array.from(equipSet)
+      .map(eq => `<option value="${escapeHtml(eq)}">`)
+      .join('');
   }
 
   function getFilteredVideos() {
@@ -479,7 +500,7 @@
       }
       if (q) {
         const platAlias = plat.key === 'instagram' ? 'ig instagram' : plat.key === 'facebook' ? 'fb facebook' : plat.label;
-        const hay = `${v.title} ${v.channel} ${v.notes || ''} ${(v.parts || []).join(' ')} ${platAlias}`.toLowerCase();
+        const hay = `${v.title} ${v.channel} ${v.equipment || ''} ${v.notes || ''} ${(v.parts || []).join(' ')} ${platAlias}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -505,7 +526,7 @@
         ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy"><span class="platform-corner-badge">${plat.icon} ${escapeHtml(plat.label)}</span>`
         : `<div class="video-thumb-placeholder platform-${escapeHtml(plat.key)}"><span>${plat.icon}</span><div>${escapeHtml(plat.subLabel)}</div></div>`;
 
-      const durationBadge = v.duration ? `<span class="thumb-badge">⏱ ${escapeHtml(v.duration)}</span>` : '';
+      const equipmentBadge = v.equipment ? `<span class="thumb-badge">🏋️ ${escapeHtml(v.equipment)}</span>` : '';
       const partTags = (v.parts || []).map(p => `<span class="part-tag">${escapeHtml(p)}</span>`).join('');
       const levelTag = v.level && v.level !== '不限' ? `<span class="level-tag">${escapeHtml(v.level)}</span>` : '';
       const notesHtml = v.notes ? `<p class="video-notes">${escapeHtml(v.notes)}</p>` : '';
@@ -514,7 +535,7 @@
         <article class="video-card" data-id="${escapeHtml(v.id)}">
           <a class="video-thumb-wrap" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">
             ${thumbHtml}
-            ${durationBadge}
+            ${equipmentBadge}
           </a>
           <div class="video-body">
             <h3 class="video-title">
@@ -565,7 +586,7 @@
       els.videoUrl.value = v.url;
       els.videoTitle.value = v.title;
       els.videoChannel.value = v.channel;
-      els.videoDuration.value = v.duration || '';
+      els.videoEquipment.value = v.equipment || '';
       els.videoLevel.value = v.level || '不限';
       els.videoNotes.value = v.notes || '';
       renderModalBodyParts(v.parts || []);
@@ -642,7 +663,7 @@
       title: els.videoTitle.value.trim(),
       channel: els.videoChannel.value.trim(),
       parts: checkedParts,
-      duration: els.videoDuration.value.trim(),
+      equipment: els.videoEquipment.value.trim(),
       level: els.videoLevel.value,
       notes: els.videoNotes.value.trim(),
       createdAt: existingId
