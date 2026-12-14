@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>FitVault — 健身教學整理與一週課表</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🏋️</span>
+        <div>
+          <h1>FitVault</h1>
+          <p class="subtitle">健身教學庫 &amp; 一週課表助手</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation -->
+      <nav class="desktop-nav" aria-label="主導覽">
+        <button class="nav-btn active" data-tab="library">
+          <span class="nav-icon">🎬</span> 影片庫
+        </button>
+        <button class="nav-btn" data-tab="planner">
+          <span class="nav-icon">📅</span> 一週課表
+        </button>
+        <button class="nav-btn" data-tab="sync">
+          <span class="nav-icon">🔄</span> 備份同步
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <button id="syncStatusBadge" class="sync-badge" title="雲端同步狀態">
+          <span class="sync-dot"></span>
+          <span id="syncStatusText">本機模式</span>
+        </button>
+        <button id="headerAddBtn" class="btn btn-primary btn-sm">
+          <span>＋</span> 新增連結
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- TAB 1: Video Library -->
+      <section id="tab-library" class="tab-panel active">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="searchInput" placeholder="搜尋影片標題、頻道或動作筆記..." autocomplete="off">
+          </div>
+          <div class="filter-row">
+            <select id="channelFilter" aria-label="依頻道篩選">
+              <option value="all">全部頻道</option>
+            </select>
+            <span id="libraryCount" class="count-badge">0 部影片</span>
+          </div>
+        </div>
+
+        <!-- Body Part Filter Chips -->
+        <div class="chips-scroll" id="bodyPartChips" role="tablist" aria-label="依訓練部位篩選">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Video Cards Grid -->
+        <div id="videoGrid" class="video-grid">
+          <!-- Rendered by JS -->
+        </div>
+
+        <div id="emptyLibraryState" class="empty-state hidden">
+          <div class="empty-emoji">🎥</div>
+          <h3>目前沒有符合條件的影片</h3>
+          <p>點擊右上角「新增連結」，貼上 YouTube 或其他健身教學網址即可開始整理！</p>
+          <button id="emptyAddBtn" class="btn btn-primary">＋ 新增第一部影片</button>
+        </div>
+      </section>
+
+      <!-- TAB 2: Weekly Planner -->
+      <section id="tab-planner" class="tab-panel">
+        <!-- Planner Generator Card -->
+        <div class="card generator-card">
+          <div class="generator-header">
+            <div>
+              <h2>📅 一週訓練課表建議</h2>
+              <p class="muted">根據你的影片庫與目標，自動安排週一至週日的訓練內容</p>
+            </div>
+            <div class="progress-pill" id="weekProgressPill">
+              本週進度：0 / 0
+            </div>
+          </div>
+
+          <div class="generator-controls">
+            <div class="control-group">
+              <label for="daysPerWeek">每週訓練天數</label>
+              <select id="daysPerWeek">
+                <option value="3">3 天（新手 / 全身或推拉腿）</option>
+                <option value="4" selected>4 天（上肢 / 下肢分化）</option>
+                <option value="5">5 天（部位精準加強）</option>
+                <option value="6">6 天（高頻率推拉腿循環）</option>
+              </select>
+            </div>
+
+            <div class="control-group">
+              <label for="splitStyle">課表編排風格</label>
+              <select id="splitStyle">
+                <option value="balanced">均衡全身發展（自動搭配）</option>
+                <option value="ppl">推 / 拉 / 腿分化 (Push-Pull-Legs)</option>
+                <option value="upper_lower">上肢 / 下肢分化 (Upper-Lower)</option>
+                <option value="focus">加強特定部位（配合下方選擇）</option>
+              </select>
+            </div>
+
+            <div class="control-group hidden" id="focusPartGroup">
+              <label for="focusPart">重點加強部位</label>
+              <select id="focusPart">
+                <!-- Populated by JS -->
+              </select>
+            </div>
+
+            <div class="generator-actions">
+              <button id="generatePlanBtn" class="btn btn-primary">
+                ✨ 產生建議課表
+              </button>
+              <button id="resetChecksBtn" class="btn btn-ghost" title="清除本週打勾紀錄">
+                ↺ 重置打卡
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7-Day Schedule List -->
+        <div id="weekScheduleGrid" class="week-grid">
+          <!-- Rendered by JS -->
+        </div>
+      </section>
+
+      <!-- TAB 3: Backup & Sync -->
+      <section id="tab-sync" class="tab-panel">
+        <div class="sync-grid">
+          <div class="card cloud-sync-card">
+            <div class="cloud-header">
+              <div>
+                <h2>☁️ 手機 ↔ 電腦 雙向自動同步</h2>
+                <p class="muted">透過你的免費私人 GitHub Gist 同步資料，手機編輯後電腦打開自動更新，反之亦然。</p>
+              </div>
+              <span id="cloudLastSync" class="count-badge">尚未同步</span>
+            </div>
+
+            <div class="cloud-form">
+              <div class="form-group">
+                <label for="gistTokenInput">GitHub Personal Access Token（需勾選 <code>gist</code> 權限）</label>
+                <div class="input-with-action">
+                  <input type="password" id="gistTokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off">
+                  <button type="button" id="toggleTokenBtn" class="btn btn-ghost btn-sm">顯示</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="gistIdInput">Gist ID（第一台裝置可留空，系統會自動建立私人 Gist）</label>
+                <input type="text" id="gistIdInput" placeholder="例如：a1b2c3d4e5f6...（第二台裝置貼上同一組 ID 即可）" autocomplete="off">
+              </div>
+
+              <label class="checkbox-inline">
+                <input type="checkbox" id="autoSyncCheck" checked>
+                <span>開啟自動雙向同步（編輯後自動上傳、開啟或切換視窗時自動拉取最新資料）</span>
+              </label>
+
+              <div class="btn-group">
+                <button id="syncNowBtn" class="btn btn-primary">🔄 儲存設定並立即同步</button>
+                <button id="forcePushBtn" class="btn btn-secondary">⬆️ 強制上傳到雲端</button>
+                <button id="forcePullBtn" class="btn btn-secondary">⬇️ 從雲端拉取覆蓋</button>
+                <button id="disconnectCloudBtn" class="btn btn-ghost">🔌 解除連線</button>
+              </div>
+            </div>
+
+            <details class="setup-guide">
+              <summary>📖 第一次設定怎麼取得 Token？（約 1 分鐘）</summary>
+              <ol>
+                <li>登入 GitHub → 點右上角頭像 → <strong>Settings</strong> → 左側最下方 <strong>Developer settings</strong>。</li>
+                <li>點 <strong>Personal access tokens</strong> → <strong>Tokens (classic)</strong> → <strong>Generate new token (classic)</strong>。</li>
+                <li>名稱隨意填（如 <code>FitVault</code>），權限只需勾選 <strong><code>gist</code></strong>，按 Generate token 並複製貼到上方。</li>
+                <li>第一台裝置（例如手機）Gist ID 留空按「儲存設定並立即同步」，就會自動產生一組 Gist ID；之後在電腦貼上同一個 Token 與 Gist ID 即可雙向同步！</li>
+              </ol>
+            </details>
+          </div>
+
+          <div class="card">
+            <h2>📊 目前資料統計</h2>
+            <p class="muted">
+              本機資料隨時儲存在瀏覽器中；搭配上方雲端同步，即可在手機與電腦之間無縫接軌。
+            </p>
+            <div class="stats-summary" id="syncStats">
+              <!-- Rendered by JS -->
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>📤 匯出備份（從手機傳到電腦）</h3>
+            <p class="muted">複製備份碼貼到 LINE / Keep，或直接下載 JSON 檔案。</p>
+            <div class="btn-group">
+              <button id="copyBackupBtn" class="btn btn-primary">📋 一鍵複製備份碼</button>
+              <button id="downloadJsonBtn" class="btn btn-secondary">💾 下載 JSON 檔案</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>📥 匯入還原（在電腦或新手機載入）</h3>
+            <p class="muted">貼上備份碼，或選擇之前下載的 <code>.json</code> 檔案。</p>
+            <textarea id="importTextArea" rows="4" placeholder="在此貼上 JSON 備份碼..."></textarea>
+            <div class="import-options">
+              <label class="radio-label">
+                <input type="radio" name="importMode" value="merge" checked>
+                <span>合併新增（保留現有資料，補上缺少的影片）</span>
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="importMode" value="overwrite">
+                <span>完全覆蓋（以匯入的資料取代目前全部內容）</span>
+              </label>
+            </div>
+            <div class="btn-group">
+              <button id="importTextBtn" class="btn btn-primary">✅ 匯入貼上的備份碼</button>
+              <label class="btn btn-secondary file-upload-btn">
+                📂 選擇 JSON 檔案
+                <input type="file" id="importFileInput" accept=".json,application/json" hidden>
+              </label>
+            </div>
+          </div>
+
+          <div class="card danger-card">
+            <h3>⚙️ 資料管理</h3>
+            <p class="muted">如果想重新開始，可載入預設範例或清空所有資料。</p>
+            <div class="btn-group">
+              <button id="loadDemoBtn" class="btn btn-ghost">✨ 載入範例影片庫</button>
+              <button id="clearAllBtn" class="btn btn-danger">🗑️ 清空全部資料</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" aria-label="手機版導覽">
+      <button class="mobile-nav-btn active" data-tab="library">
+        <span class="nav-icon">🎬</span>
+        <span>影片庫</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="planner">
+        <span class="nav-icon">📅</span>
+        <span>一週課表</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="sync">
+        <span class="nav-icon">🔄</span>
+        <span>備份同步</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal: Add / Edit Video -->
+  <div id="videoModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="videoModalTitle">新增健身教學連結</h3>
+        <button class="icon-btn close-modal" data-close="videoModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="videoForm" class="modal-body">
+        <input type="hidden" id="videoId">
+
+        <div class="form-group">
+          <label for="videoUrl">影片連結 <span class="req">*</span></label>
+          <div class="input-with-action">
+            <input type="url" id="videoUrl" placeholder="https://www.youtube.com/watch?v=..." required>
+            <button type="button" id="fetchMetaBtn" class="btn btn-secondary btn-sm">自動抓取</button>
+          </div>
+          <small id="fetchStatus" class="form-hint">支援 YouTube、Shorts 或任何教學網頁連結</small>
+        </div>
+
+        <div class="form-group">
+          <label for="videoTitle">影片標題 <span class="req">*</span></label>
+          <input type="text" id="videoTitle" placeholder="例如：新手必看！啞鈴臥推完整教學" required>
+        </div>
+
+        <div class="form-group">
+          <label for="videoChannel">頻道 / 作者名稱 <span class="req">*</span></label>
+          <input type="text" id="videoChannel" list="channelDatalist" placeholder="例如：Peeta 葛格、Jeff Nippard" required>
+          <datalist id="channelDatalist"></datalist>
+        </div>
+
+        <div class="form-group">
+          <label>訓練部位（可複選）<span class="req">*</span></label>
+          <div id="modalBodyParts" class="checkbox-chips">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="videoDuration">預估時長（選填）</label>
+            <input type="text" id="videoDuration" placeholder="例如：12 分鐘">
+          </div>
+          <div class="form-group">
+            <label for="videoLevel">難度（選填）</label>
+            <select id="videoLevel">
+              <option value="不限">不限</option>
+              <option value="新手友善">新手友善</option>
+              <option value="中階">中階</option>
+              <option value="進階">進階</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="videoNotes">動作重點 / 個人筆記（選填）</label>
+          <textarea id="videoNotes" rows="3" placeholder="例如：手肘內收約 45 度、下放慢 3 秒..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost close-modal" data-close="videoModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存連結</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Edit Day in Planner -->
+  <div id="dayModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="dayModalTitle">編輯課表</h3>
+        <button class="icon-btn close-modal" data-close="dayModal" aria-label="關閉">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editDayKey">
+
+        <div class="form-group">
+          <label for="dayLabelInput">當日訓練主題</label>
+          <input type="text" id="dayLabelInput" placeholder="例如：胸 + 三頭、或 休息日">
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="dayIsRest">
+            <span>設為休息日（Rest Day）</span>
+          </label>
+        </div>
+
+        <div id="dayVideosPickerSection" class="form-group">
+          <label>選擇當日要練的影片</label>
+          <div class="picker-filter">
+            <select id="pickerPartFilter">
+              <option value="all">全部部位</option>
+            </select>
+          </div>
+          <div id="dayVideoPickerList" class="picker-list">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost close-modal" data-close="dayModal">取消</button>
+        <button type="button" id="saveDayBtn" class="btn btn-primary">儲存當日課表</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

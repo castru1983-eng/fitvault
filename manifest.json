@@ -1,0 +1,16 @@
+{
+  "name": "FitVault 健身教學與課表助手",
+  "short_name": "FitVault",
+  "description": "整理健身教學影片連結、依部位與頻道分類，並自動規劃一週健身課表。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#10b981",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f172a'/%3E%3Cpath d='M25 50h10v-18h8v36h-8V50H25zm40-18h8v36h-8V50H55v-8h10v-10zm-22 14h14v8H43v-8z' fill='%2310b981'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
