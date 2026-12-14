@@ -343,7 +343,7 @@
         return;
       }
       const parsed = JSON.parse(raw);
-      state.videos = Array.isArray(parsed.videos) ? parsed.videos : [];
+      state.videos = Array.isArray(parsed.videos) ? parsed.videos.filter(v => v && typeof v === 'object') : [];
       state.plan = parsed.plan && typeof parsed.plan === 'object' ? parsed.plan : createEmptyPlan();
       state.settings = {
         daysPerWeek: Number(parsed.settings?.daysPerWeek) || 4,
@@ -448,9 +448,11 @@
     ].join('');
     els.channelFilter.value = activeChannelFilter;
 
-    els.channelDatalist.innerHTML = channels
-      .map(ch => `<option value="${escapeHtml(ch)}">`)
-      .join('');
+    if (els.channelDatalist) {
+      els.channelDatalist.innerHTML = channels
+        .map(ch => `<option value="${escapeHtml(ch)}">`)
+        .join('');
+    }
   }
 
   function getFilteredVideos() {
@@ -1017,7 +1019,7 @@
 
   function applyCloudState(cloudData) {
     state = {
-      videos: Array.isArray(cloudData.videos) ? cloudData.videos : [],
+      videos: Array.isArray(cloudData.videos) ? cloudData.videos.filter(v => v && typeof v === 'object') : [],
       plan: cloudData.plan && typeof cloudData.plan === 'object' ? cloudData.plan : createEmptyPlan(),
       settings: cloudData.settings || state.settings,
       updatedAt: Number(cloudData.updatedAt) || Date.now()
