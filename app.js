@@ -118,6 +118,7 @@
   let autoPushTimer = null;
 
   let activePartFilter = 'all';
+  let activePlatformFilter = 'all';
   let activeChannelFilter = 'all';
   let searchQuery = '';
 
@@ -128,6 +129,7 @@
     headerAddBtn: document.getElementById('headerAddBtn'),
     emptyAddBtn: document.getElementById('emptyAddBtn'),
     searchInput: document.getElementById('searchInput'),
+    platformFilter: document.getElementById('platformFilter'),
     channelFilter: document.getElementById('channelFilter'),
     libraryCount: document.getElementById('libraryCount'),
     bodyPartChips: document.getElementById('bodyPartChips'),
@@ -236,6 +238,82 @@
   function getYouTubeThumb(url) {
     const id = extractYouTubeId(url);
     return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+  }
+
+  function detectPlatform(url) {
+    const empty = { key: 'other', label: '網頁連結', icon: '🔗', subLabel: '健身教學連結', inferredAuthor: '' };
+    if (!url) return empty;
+    try {
+      const u = new URL(url);
+      const host = u.hostname.toLowerCase();
+      const parts = u.pathname.split('/').filter(Boolean);
+
+      if (host.includes('youtube.com') || host.includes('youtu.be')) {
+        const isShorts = parts[0] === 'shorts';
+        return {
+          key: 'youtube',
+          label: isShorts ? 'YouTube Shorts' : 'YouTube',
+          icon: '▶️',
+          subLabel: isShorts ? 'YouTube Shorts' : 'YouTube 影片',
+          inferredAuthor: ''
+        };
+      }
+
+      if (host.includes('instagram.com') || host.includes('instagr.am')) {
+        const reserved = new Set(['p', 'reel', 'reels', 'tv', 'stories', 'explore', 'share', 'accounts']);
+        let subLabel = 'Instagram 貼文';
+        if (parts[0] === 'reel' || parts[0] === 'reels' || parts[1] === 'reel') subLabel = 'Instagram Reels';
+        const author = parts[0] && !reserved.has(parts[0].toLowerCase()) ? `@${parts[0]}` : '';
+        return {
+          key: 'instagram',
+          label: 'Instagram',
+          icon: '📸',
+          subLabel,
+          inferredAuthor: author
+        };
+      }
+
+      if (host.includes('facebook.com') || host.includes('fb.watch') || host.includes('fb.com')) {
+        const reserved = new Set(['watch', 'reel', 'share', 'groups', 'events', 'photo', 'permalink.php', 'story.php', 'video.php']);
+        let subLabel = 'Facebook 貼文';
+        if (parts[0] === 'reel' || parts[1] === 'reel') subLabel = 'Facebook Reels';
+        else if (host.includes('fb.watch') || parts.includes('videos') || parts[0] === 'watch') subLabel = 'Facebook 影片';
+        const author = parts[0] && !reserved.has(parts[0].toLowerCase()) && !parts[0].endsWith('.php') ? parts[0] : '';
+        return {
+          key: 'facebook',
+          label: 'Facebook',
+          icon: '📘',
+          subLabel,
+          inferredAuthor: author
+        };
+      }
+
+      if (host.includes('tiktok.com')) {
+        const author = parts[0] && parts[0].startsWith('@') ? parts[0] : '';
+        return {
+          key: 'tiktok',
+          label: 'TikTok',
+          icon: '🎵',
+          subLabel: 'TikTok 短影片',
+          inferredAuthor: author
+        };
+      }
+
+      if (host.includes('threads.net') || host.includes('threads.com')) {
+        const author = parts[0] && parts[0].startsWith('@') ? parts[0] : '';
+        return {
+          key: 'threads',
+          label: 'Threads',
+          icon: '🧵',
+          subLabel: 'Threads 貼文',
+          inferredAuthor: author
+        };
+      }
+
+      return { ...empty, subLabel: host.replace(/^www\./, '') };
+    } catch {
+      return empty;
+    }
   }
 
   function escapeHtml(str) {
@@ -385,6 +463,14 @@
   function getFilteredVideos() {
     const q = searchQuery.trim().toLowerCase();
     return state.videos.filter(v => {
+      const plat = detectPlatform(v.url);
+      if (activePlatformFilter !== 'all') {
+        if (activePlatformFilter === 'other') {
+          if (['youtube', 'instagram', 'facebook'].includes(plat.key)) return false;
+        } else if (plat.key !== activePlatformFilter) {
+          return false;
+        }
+      }
       if (activePartFilter !== 'all' && !(v.parts || []).includes(activePartFilter)) {
         return false;
       }
@@ -392,7 +478,8 @@
         return false;
       }
       if (q) {
-        const hay = `${v.title} ${v.channel} ${v.notes || ''} ${(v.parts || []).join(' ')}`.toLowerCase();
+        const platAlias = plat.key === 'instagram' ? 'ig instagram' : plat.key === 'facebook' ? 'fb facebook' : plat.label;
+        const hay = `${v.title} ${v.channel} ${v.notes || ''} ${(v.parts || []).join(' ')} ${platAlias}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -412,10 +499,11 @@
     els.emptyLibraryState.classList.add('hidden');
 
     els.videoGrid.innerHTML = list.map(v => {
+      const plat = detectPlatform(v.url);
       const thumb = getYouTubeThumb(v.url);
       const thumbHtml = thumb
-        ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy">`
-        : `<div class="video-thumb-placeholder"><span>🔗</span><div>健身教學連結</div></div>`;
+        ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy"><span class="platform-corner-badge">${plat.icon} ${escapeHtml(plat.label)}</span>`
+        : `<div class="video-thumb-placeholder platform-${escapeHtml(plat.key)}"><span>${plat.icon}</span><div>${escapeHtml(plat.subLabel)}</div></div>`;
 
       const durationBadge = v.duration ? `<span class="thumb-badge">⏱ ${escapeHtml(v.duration)}</span>` : '';
       const partTags = (v.parts || []).map(p => `<span class="part-tag">${escapeHtml(p)}</span>`).join('');
@@ -434,6 +522,7 @@
             </h3>
             <div class="video-meta">
               <span class="channel-pill">📺 ${escapeHtml(v.channel)}</span>
+              <span>· ${escapeHtml(plat.label)}</span>
             </div>
             <div class="tags-row">
               ${partTags}
@@ -467,7 +556,7 @@
   }
 
   function openVideoModal(videoId = null) {
-    els.fetchStatus.textContent = '支援 YouTube、Shorts 或任何教學網頁連結';
+    els.fetchStatus.textContent = '支援 YouTube、Instagram (Reels/貼文)、Facebook 影片或任何網頁';
     if (videoId) {
       const v = state.videos.find(item => item.id === videoId);
       if (!v) return;
@@ -499,6 +588,17 @@
       showToast('請先貼上影片網址');
       return;
     }
+
+    const plat = detectPlatform(url);
+    if (plat.inferredAuthor && !els.videoChannel.value.trim()) {
+      els.videoChannel.value = plat.inferredAuthor;
+    }
+
+    if (plat.key === 'instagram' || plat.key === 'facebook') {
+      els.fetchStatus.textContent = `${plat.icon} 已辨識為 ${plat.subLabel}（IG / FB 因平台限制無法自動抓標題，請手動填寫標題與創作者名稱）。`;
+      return;
+    }
+
     els.fetchMetaBtn.disabled = true;
     els.fetchMetaBtn.textContent = '讀取中...';
     els.fetchStatus.textContent = '正在嘗試取得影片標題與頻道...';
@@ -517,7 +617,7 @@
       }
       els.fetchStatus.textContent = '✅ 已自動帶入資訊，請確認並選擇訓練部位！';
     } catch {
-      els.fetchStatus.textContent = '⚠️ 無法自動讀取此連結資訊（可能離線或網站不支援），請手動輸入標題與頻道。';
+      els.fetchStatus.textContent = `⚠️ 無法自動讀取此 ${plat.label} 連結資訊，請手動輸入標題與頻道。`;
     } finally {
       els.fetchMetaBtn.disabled = false;
       els.fetchMetaBtn.textContent = '自動抓取';
@@ -1109,6 +1209,11 @@
     // Search & Filters
     els.searchInput.addEventListener('input', e => {
       searchQuery = e.target.value;
+      renderLibrary();
+    });
+
+    els.platformFilter.addEventListener('change', e => {
+      activePlatformFilter = e.target.value;
       renderLibrary();
     });
 

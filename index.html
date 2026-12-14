@@ -56,6 +56,13 @@
             <input type="search" id="searchInput" placeholder="搜尋影片標題、頻道或動作筆記..." autocomplete="off">
           </div>
           <div class="filter-row">
+            <select id="platformFilter" aria-label="依平台篩選">
+              <option value="all">全部平台</option>
+              <option value="youtube">YouTube</option>
+              <option value="instagram">Instagram</option>
+              <option value="facebook">Facebook</option>
+              <option value="other">其他網頁</option>
+            </select>
             <select id="channelFilter" aria-label="依頻道篩選">
               <option value="all">全部頻道</option>
             </select>
@@ -275,10 +282,10 @@
         <div class="form-group">
           <label for="videoUrl">影片連結 <span class="req">*</span></label>
           <div class="input-with-action">
-            <input type="url" id="videoUrl" placeholder="https://www.youtube.com/watch?v=..." required>
+            <input type="url" id="videoUrl" placeholder="貼上 YouTube / IG / FB 教學連結..." required>
             <button type="button" id="fetchMetaBtn" class="btn btn-secondary btn-sm">自動抓取</button>
           </div>
-          <small id="fetchStatus" class="form-hint">支援 YouTube、Shorts 或任何教學網頁連結</small>
+          <small id="fetchStatus" class="form-hint">支援 YouTube、Instagram (Reels/貼文)、Facebook 影片或任何網頁</small>
         </div>
 
         <div class="form-group">

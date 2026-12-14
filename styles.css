@@ -446,13 +446,43 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: var(--text-muted);
+  color: #f8fafc;
   background: linear-gradient(135deg, #131c31 0%, #0b1120 100%);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.video-thumb-placeholder.platform-instagram {
+  background: linear-gradient(135deg, #833ab4 0%, #fd1d1d 55%, #fcb045 100%);
+}
+
+.video-thumb-placeholder.platform-facebook {
+  background: linear-gradient(135deg, #1877f2 0%, #0d47a1 100%);
+}
+
+.video-thumb-placeholder.platform-tiktok {
+  background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #be185d 100%);
+}
+
+.video-thumb-placeholder.platform-threads {
+  background: linear-gradient(135deg, #18181b 0%, #27272a 100%);
 }
 
 .video-thumb-placeholder span {
-  font-size: 2rem;
+  font-size: 2.1rem;
+}
+
+.platform-corner-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(11, 17, 32, 0.82);
+  color: #f8fafc;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .thumb-badge {
