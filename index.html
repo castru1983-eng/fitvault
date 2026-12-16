@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>FitVault — 健身教學整理與一週課表</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261214">
+  <link rel="stylesheet" href="styles.css?v=20261216">
 </head>
 <body>
   <div class="app-shell">
@@ -183,8 +183,10 @@
                 <button id="copyPairLinkBtn" class="btn btn-secondary">🔗 複製快速配對連結</button>
                 <button id="forcePushBtn" class="btn btn-secondary">⬆️ 強制上傳</button>
                 <button id="forcePullBtn" class="btn btn-secondary">⬇️ 強制拉取</button>
+                <button id="viewHistoryBtn" class="btn btn-secondary">🕒 還原歷史版本</button>
                 <button id="disconnectCloudBtn" class="btn btn-ghost">🔌 解除連線</button>
               </div>
+              <div id="gistHistoryBox" class="history-box hidden"></div>
             </div>
 
             <details class="setup-guide">
@@ -380,6 +382,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261214"></script>
+  <script src="app.js?v=20261216"></script>
 </body>
 </html>

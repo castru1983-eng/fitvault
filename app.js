@@ -152,6 +152,8 @@
     syncNowBtn: document.getElementById('syncNowBtn'),
     forcePushBtn: document.getElementById('forcePushBtn'),
     forcePullBtn: document.getElementById('forcePullBtn'),
+    viewHistoryBtn: document.getElementById('viewHistoryBtn'),
+    gistHistoryBox: document.getElementById('gistHistoryBox'),
     disconnectCloudBtn: document.getElementById('disconnectCloudBtn'),
     syncStats: document.getElementById('syncStats'),
     copyBackupBtn: document.getElementById('copyBackupBtn'),
@@ -339,7 +341,9 @@
       if (!raw) {
         state.videos = [...DEMO_VIDEOS];
         state.plan = generateWeeklyPlanData(4, 'balanced', '胸', state.videos);
-        saveState();
+        state.updatedAt = 0;
+        state.isDefaultDemo = true;
+        saveState({ skipCloud: true, preserveTimestamp: true });
         return;
       }
       const parsed = JSON.parse(raw);
@@ -350,7 +354,8 @@
         splitStyle: parsed.settings?.splitStyle || 'balanced',
         focusPart: parsed.settings?.focusPart || '胸'
       };
-      state.updatedAt = Number(parsed.updatedAt) || Date.now();
+      state.updatedAt = Number(parsed.updatedAt) || 0;
+      state.isDefaultDemo = Boolean(parsed.isDefaultDemo);
       DAYS.forEach(d => {
         if (!state.plan[d.key]) {
           state.plan[d.key] = { label: '休息日', isRest: true, targetParts: [], videoIds: [], done: false };
@@ -359,7 +364,8 @@
     } catch {
       state.videos = [...DEMO_VIDEOS];
       state.plan = generateWeeklyPlanData(4, 'balanced', '胸', state.videos);
-      state.updatedAt = Date.now();
+      state.updatedAt = 0;
+      state.isDefaultDemo = true;
     }
   }
 
@@ -390,6 +396,7 @@
   function saveState(options = {}) {
     if (!options.preserveTimestamp) {
       state.updatedAt = Date.now();
+      state.isDefaultDemo = false;
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     if (!options.skipCloud && isCloudConfigured() && syncConfig.autoSync) {
@@ -971,6 +978,13 @@
     return created.id;
   }
 
+  async function findExistingFitVaultGist(token) {
+    const gists = await githubGistRequest('https://api.github.com/gists?per_page=30', 'GET', token);
+    if (!Array.isArray(gists)) return null;
+    const match = gists.find(g => g.files && g.files[GIST_FILENAME]);
+    return match ? match.id : null;
+  }
+
   async function fetchCloudData(token, gistId) {
     const gist = await githubGistRequest(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, 'GET', token);
     const file = gist.files?.[GIST_FILENAME];
@@ -1022,7 +1036,8 @@
       videos: Array.isArray(cloudData.videos) ? cloudData.videos.filter(v => v && typeof v === 'object') : [],
       plan: cloudData.plan && typeof cloudData.plan === 'object' ? cloudData.plan : createEmptyPlan(),
       settings: cloudData.settings || state.settings,
-      updatedAt: Number(cloudData.updatedAt) || Date.now()
+      updatedAt: Number(cloudData.updatedAt) || Date.now(),
+      isDefaultDemo: false
     };
     saveState({ skipCloud: true, preserveTimestamp: true });
     renderLibrary();
@@ -1055,6 +1070,24 @@
     if (!syncConfig.token || syncInProgress) return;
 
     if (!syncConfig.gistId) {
+      syncInProgress = true;
+      setSyncBadge('syncing', '搜尋雲端資料...');
+      try {
+        const existingId = await findExistingFitVaultGist(syncConfig.token);
+        if (existingId) {
+          syncConfig.gistId = existingId;
+          els.gistIdInput.value = existingId;
+          saveSyncConfig();
+          syncInProgress = false;
+          await syncTwoWay({ silent });
+          return;
+        }
+      } catch {
+        // ignore lookup failure and fall back to creating a new gist
+      } finally {
+        syncInProgress = false;
+      }
+
       await pushToCloud({ silent });
       if (!silent && syncConfig.gistId) {
         showToast('🎉 已自動建立私人雲端 Gist！另一台裝置貼上同組 Token 與 Gist ID 即可同步');
@@ -1076,7 +1109,7 @@
       const cloudTime = Number(cloudData.updatedAt) || 0;
       const localTime = Number(state.updatedAt) || 0;
 
-      if (cloudTime > localTime) {
+      if (state.isDefaultDemo || cloudTime > localTime) {
         applyCloudState(cloudData);
         syncConfig.lastSyncedAt = Date.now();
         saveSyncConfig();
@@ -1097,6 +1130,73 @@
       if (!silent) showToast(`❌ 同步失敗：${err.message}`);
     } finally {
       syncInProgress = false;
+    }
+  }
+
+  async function loadGistHistory() {
+    const token = els.gistTokenInput.value.trim() || syncConfig.token;
+    const gistId = els.gistIdInput.value.trim() || syncConfig.gistId;
+    if (!token || !gistId) {
+      showToast('請先填入 GitHub Token 與 Gist ID');
+      return;
+    }
+
+    els.viewHistoryBtn.disabled = true;
+    els.viewHistoryBtn.textContent = '讀取紀錄中...';
+    els.gistHistoryBox.classList.remove('hidden');
+    els.gistHistoryBox.innerHTML = '<div class="muted">正在讀取雲端歷史版本...</div>';
+
+    try {
+      const gist = await githubGistRequest(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, 'GET', token);
+      const history = Array.isArray(gist.history) ? gist.history.slice(0, 10) : [];
+      if (history.length === 0) {
+        els.gistHistoryBox.innerHTML = '<div class="muted">找不到歷史紀錄。</div>';
+        return;
+      }
+
+      const revisions = await Promise.all(
+        history.map(async h => {
+          try {
+            const rev = await githubGistRequest(
+              `https://api.github.com/gists/${encodeURIComponent(gistId)}/${encodeURIComponent(h.version)}`,
+              'GET',
+              token
+            );
+            const content = rev.files?.[GIST_FILENAME]?.content;
+            const parsed = content ? JSON.parse(content) : null;
+            const count = Array.isArray(parsed?.videos) ? parsed.videos.length : 0;
+            return { sha: h.version, committedAt: h.committed_at, count, data: parsed };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      const valid = revisions.filter(r => r && r.data);
+      if (valid.length === 0) {
+        els.gistHistoryBox.innerHTML = '<div class="muted">無法解析歷史版本資料。</div>';
+        return;
+      }
+
+      els.gistHistoryBox.innerHTML = valid.map(r => {
+        const timeStr = new Date(r.committedAt).toLocaleString('zh-TW', { hour12: false });
+        return `
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">${escapeHtml(timeStr)}</span>
+              <span class="history-count">包含 ${r.count} 部影片</span>
+            </div>
+            <button class="btn btn-primary btn-sm restore-history-btn" data-sha="${escapeHtml(r.sha)}">還原此版本</button>
+          </div>
+        `;
+      }).join('');
+
+      els.gistHistoryBox._revisions = valid;
+    } catch (err) {
+      els.gistHistoryBox.innerHTML = `<div class="muted">❌ 讀取失敗：${escapeHtml(err.message)}</div>`;
+    } finally {
+      els.viewHistoryBtn.disabled = false;
+      els.viewHistoryBtn.textContent = '🕒 還原歷史版本';
     }
   }
 
@@ -1391,6 +1491,22 @@
       syncConfig.autoSync = els.autoSyncCheck.checked;
       saveSyncConfig();
       pullFromCloud({ silent: false });
+    });
+
+    els.viewHistoryBtn.addEventListener('click', loadGistHistory);
+
+    els.gistHistoryBox.addEventListener('click', e => {
+      const btn = e.target.closest('.restore-history-btn');
+      if (!btn) return;
+      const sha = btn.dataset.sha;
+      const rev = (els.gistHistoryBox._revisions || []).find(r => r.sha === sha);
+      if (!rev) return;
+      if (!confirm(`確定要還原到這個版本嗎？（共 ${rev.count} 部影片，並會同步更新到雲端）`)) return;
+      applyCloudState({ ...rev.data, updatedAt: Date.now() });
+      saveState();
+      pushToCloud({ silent: false });
+      els.gistHistoryBox.classList.add('hidden');
+      showToast(`✅ 已還原 ${rev.count} 部影片！`);
     });
 
     els.disconnectCloudBtn.addEventListener('click', () => {
