@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>FitVault — 健身教學整理與一週課表</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261216">
+  <link rel="stylesheet" href="styles.css?v=20261216b">
 </head>
 <body>
   <div class="app-shell">
@@ -25,7 +25,10 @@
       <!-- Desktop Navigation -->
       <nav class="desktop-nav" aria-label="主導覽">
         <button class="nav-btn active" data-tab="library">
-          <span class="nav-icon">🎬</span> 影片庫
+          <span class="nav-icon">🏋️</span> 健身影片
+        </button>
+        <button class="nav-btn" data-tab="dance">
+          <span class="nav-icon">💃</span> 跳舞教學
         </button>
         <button class="nav-btn" data-tab="planner">
           <span class="nav-icon">📅</span> 一週課表
@@ -85,6 +88,46 @@
           <h3>目前沒有符合條件的影片</h3>
           <p>點擊右上角「新增連結」，貼上 YouTube 或其他健身教學網址即可開始整理！</p>
           <button id="emptyAddBtn" class="btn btn-primary">＋ 新增第一部影片</button>
+        </div>
+      </section>
+
+      <!-- TAB 1.5: Dance Library -->
+      <section id="tab-dance" class="tab-panel">
+        <div class="toolbar">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input type="search" id="danceSearchInput" placeholder="搜尋舞曲歌名、舞者/頻道、舞風或筆記..." autocomplete="off">
+          </div>
+          <div class="filter-row">
+            <select id="dancePlatformFilter" aria-label="依平台篩選跳舞影片">
+              <option value="all">全部平台</option>
+              <option value="youtube">YouTube</option>
+              <option value="instagram">Instagram</option>
+              <option value="facebook">Facebook</option>
+              <option value="other">其他網頁</option>
+            </select>
+            <select id="danceChannelFilter" aria-label="依舞者或頻道篩選">
+              <option value="all">全部舞者/頻道</option>
+            </select>
+            <span id="danceCount" class="count-badge">0 部影片</span>
+          </div>
+        </div>
+
+        <!-- Dance Style Filter Chips -->
+        <div class="chips-scroll" id="danceStyleChips" role="tablist" aria-label="依舞風分類篩選">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Dance Cards Grid -->
+        <div id="danceGrid" class="video-grid">
+          <!-- Rendered by JS -->
+        </div>
+
+        <div id="emptyDanceState" class="empty-state hidden">
+          <div class="empty-emoji">💃</div>
+          <h3>還沒有收藏任何跳舞教學影片</h3>
+          <p>點擊下方按鈕或右上角「新增連結」，把喜歡的 K-Pop、排舞或基本功教學存起來吧！</p>
+          <button id="emptyDanceAddBtn" class="btn btn-primary">＋ 新增跳舞教學連結</button>
         </div>
       </section>
 
@@ -257,16 +300,20 @@
     <!-- Mobile Bottom Navigation -->
     <nav class="mobile-bottom-nav" aria-label="手機版導覽">
       <button class="mobile-nav-btn active" data-tab="library">
-        <span class="nav-icon">🎬</span>
-        <span>影片庫</span>
+        <span class="nav-icon">🏋️</span>
+        <span>健身</span>
+      </button>
+      <button class="mobile-nav-btn" data-tab="dance">
+        <span class="nav-icon">💃</span>
+        <span>跳舞</span>
       </button>
       <button class="mobile-nav-btn" data-tab="planner">
         <span class="nav-icon">📅</span>
-        <span>一週課表</span>
+        <span>課表</span>
       </button>
       <button class="mobile-nav-btn" data-tab="sync">
         <span class="nav-icon">🔄</span>
-        <span>備份同步</span>
+        <span>同步</span>
       </button>
     </nav>
   </div>
@@ -338,6 +385,61 @@
     </div>
   </div>
 
+  <!-- Modal: Add / Edit Dance Video -->
+  <div id="danceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="danceModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="danceModalTitle">新增跳舞教學連結</h3>
+        <button class="icon-btn close-modal" data-close="danceModal" aria-label="關閉">✕</button>
+      </div>
+      <form id="danceForm" class="modal-body">
+        <input type="hidden" id="danceId">
+
+        <div class="form-group">
+          <label for="danceUrl">影片連結 <span class="req">*</span></label>
+          <div class="input-with-action">
+            <input type="url" id="danceUrl" placeholder="貼上 YouTube / IG / FB 跳舞教學連結..." required>
+            <button type="button" id="danceFetchMetaBtn" class="btn btn-secondary btn-sm">自動抓取</button>
+          </div>
+          <small id="danceFetchStatus" class="form-hint">支援 YouTube、Instagram (Reels/貼文)、Facebook 影片或任何網頁</small>
+        </div>
+
+        <div class="form-group">
+          <label for="danceTitle">影片標題 <span class="req">*</span></label>
+          <input type="text" id="danceTitle" placeholder="例如：1MILLION 排舞分解教學 / 基礎律動練習" required>
+        </div>
+
+        <div class="form-group">
+          <label for="danceChannel">舞者 / 教室 / 頻道名稱 <span class="req">*</span></label>
+          <input type="text" id="danceChannel" list="danceChannelDatalist" placeholder="例如：1MILLION、Lia Kim、@dancer" required>
+          <datalist id="danceChannelDatalist"></datalist>
+        </div>
+
+        <div class="form-group">
+          <label>舞風分類（可複選）<span class="req">*</span></label>
+          <div id="modalDanceStyles" class="checkbox-chips">
+            <!-- Rendered by JS -->
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="danceSong">搭配歌曲 / 音樂名稱（選填）</label>
+          <input type="text" id="danceSong" placeholder="例如：NewJeans - Super Shy">
+        </div>
+
+        <div class="form-group">
+          <label for="danceNotes">動作重點 / 拍點筆記（選填）</label>
+          <textarea id="danceNotes" rows="3" placeholder="例如：0:45 副歌腳步重心轉換、注意手部延伸..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost close-modal" data-close="danceModal">取消</button>
+          <button type="submit" class="btn btn-primary">儲存跳舞連結</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Edit Day in Planner -->
   <div id="dayModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
     <div class="modal">
@@ -382,6 +484,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261216"></script>
+  <script src="app.js?v=20261216b"></script>
 </body>
 </html>

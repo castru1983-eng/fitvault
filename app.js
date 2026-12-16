@@ -16,6 +16,20 @@
     '伸展/恢復'
   ];
 
+  const DANCE_STYLES = [
+    'K-Pop',
+    'Hip-Hop',
+    'Choreography 排舞',
+    '基本功 / 律動',
+    'Popping',
+    'Locking',
+    'Waacking',
+    'Jazz / Heels',
+    'House',
+    'Breaking',
+    '其他'
+  ];
+
   const DAYS = [
     { key: 'mon', name: '週一' },
     { key: 'tue', name: '週二' },
@@ -92,6 +106,7 @@
   // App State
   let state = {
     videos: [],
+    danceVideos: [],
     plan: {},
     settings: {
       daysPerWeek: 4,
@@ -110,11 +125,17 @@
 
   let syncInProgress = false;
   let autoPushTimer = null;
+  let currentTab = 'library';
 
   let activePartFilter = 'all';
   let activePlatformFilter = 'all';
   let activeChannelFilter = 'all';
   let searchQuery = '';
+
+  let activeDanceStyleFilter = 'all';
+  let activeDancePlatformFilter = 'all';
+  let activeDanceChannelFilter = 'all';
+  let danceSearchQuery = '';
 
   // DOM References
   const els = {
@@ -129,6 +150,16 @@
     bodyPartChips: document.getElementById('bodyPartChips'),
     videoGrid: document.getElementById('videoGrid'),
     emptyLibraryState: document.getElementById('emptyLibraryState'),
+
+    // Dance
+    danceSearchInput: document.getElementById('danceSearchInput'),
+    dancePlatformFilter: document.getElementById('dancePlatformFilter'),
+    danceChannelFilter: document.getElementById('danceChannelFilter'),
+    danceCount: document.getElementById('danceCount'),
+    danceStyleChips: document.getElementById('danceStyleChips'),
+    danceGrid: document.getElementById('danceGrid'),
+    emptyDanceState: document.getElementById('emptyDanceState'),
+    emptyDanceAddBtn: document.getElementById('emptyDanceAddBtn'),
 
     // Planner
     daysPerWeek: document.getElementById('daysPerWeek'),
@@ -178,6 +209,21 @@
     modalBodyParts: document.getElementById('modalBodyParts'),
     videoEquipment: document.getElementById('videoEquipment'),
     videoNotes: document.getElementById('videoNotes'),
+
+    // Dance Modal
+    danceModal: document.getElementById('danceModal'),
+    danceModalTitle: document.getElementById('danceModalTitle'),
+    danceForm: document.getElementById('danceForm'),
+    danceId: document.getElementById('danceId'),
+    danceUrl: document.getElementById('danceUrl'),
+    danceFetchMetaBtn: document.getElementById('danceFetchMetaBtn'),
+    danceFetchStatus: document.getElementById('danceFetchStatus'),
+    danceTitle: document.getElementById('danceTitle'),
+    danceChannel: document.getElementById('danceChannel'),
+    danceChannelDatalist: document.getElementById('danceChannelDatalist'),
+    modalDanceStyles: document.getElementById('modalDanceStyles'),
+    danceSong: document.getElementById('danceSong'),
+    danceNotes: document.getElementById('danceNotes'),
 
     // Day Modal
     dayModal: document.getElementById('dayModal'),
@@ -340,6 +386,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         state.videos = [...DEMO_VIDEOS];
+        state.danceVideos = [];
         state.plan = generateWeeklyPlanData(4, 'balanced', '胸', state.videos);
         state.updatedAt = 0;
         state.isDefaultDemo = true;
@@ -348,6 +395,7 @@
       }
       const parsed = JSON.parse(raw);
       state.videos = Array.isArray(parsed.videos) ? parsed.videos.filter(v => v && typeof v === 'object') : [];
+      state.danceVideos = Array.isArray(parsed.danceVideos) ? parsed.danceVideos.filter(v => v && typeof v === 'object') : [];
       state.plan = parsed.plan && typeof parsed.plan === 'object' ? parsed.plan : createEmptyPlan();
       state.settings = {
         daysPerWeek: Number(parsed.settings?.daysPerWeek) || 4,
@@ -406,14 +454,19 @@
 
   // ---------- Navigation ----------
   function switchTab(tabName) {
+    currentTab = tabName;
     els.navBtns.forEach(btn => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
     els.tabPanels.forEach(panel => {
       panel.classList.toggle('active', panel.id === `tab-${tabName}`);
     });
+    els.headerAddBtn.innerHTML = tabName === 'dance'
+      ? '<span>＋</span> 新增跳舞'
+      : '<span>＋</span> 新增連結';
     if (tabName === 'sync') renderSyncStats();
     if (tabName === 'planner') renderPlanner();
+    if (tabName === 'dance') renderDanceLibrary();
   }
 
   // ---------- Library Rendering & Filtering ----------
@@ -588,26 +641,26 @@
     modalEl.classList.add('hidden');
   }
 
-  async function fetchVideoMetadata() {
-    const url = els.videoUrl.value.trim();
+  async function fetchMetadataIntoForm({ urlInput, titleInput, channelInput, statusEl, btnEl, successHint }) {
+    const url = urlInput.value.trim();
     if (!url) {
       showToast('請先貼上影片網址');
       return;
     }
 
     const plat = detectPlatform(url);
-    if (plat.inferredAuthor && !els.videoChannel.value.trim()) {
-      els.videoChannel.value = plat.inferredAuthor;
+    if (plat.inferredAuthor && !channelInput.value.trim()) {
+      channelInput.value = plat.inferredAuthor;
     }
 
     if (plat.key === 'instagram' || plat.key === 'facebook') {
-      els.fetchStatus.textContent = `${plat.icon} 已辨識為 ${plat.subLabel}（IG / FB 因平台限制無法自動抓標題，請手動填寫標題與創作者名稱）。`;
+      statusEl.textContent = `${plat.icon} 已辨識為 ${plat.subLabel}（IG / FB 因平台限制無法自動抓標題，請手動填寫標題與創作者名稱）。`;
       return;
     }
 
-    els.fetchMetaBtn.disabled = true;
-    els.fetchMetaBtn.textContent = '讀取中...';
-    els.fetchStatus.textContent = '正在嘗試取得影片標題與頻道...';
+    btnEl.disabled = true;
+    btnEl.textContent = '讀取中...';
+    statusEl.textContent = '正在嘗試取得影片標題與頻道...';
 
     try {
       const res = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(url)}`);
@@ -615,19 +668,30 @@
       const data = await res.json();
       if (data.error) throw new Error(data.error);
 
-      if (data.title && !els.videoTitle.value.trim()) {
-        els.videoTitle.value = data.title;
+      if (data.title && !titleInput.value.trim()) {
+        titleInput.value = data.title;
       }
-      if (data.author_name && !els.videoChannel.value.trim()) {
-        els.videoChannel.value = data.author_name;
+      if (data.author_name && !channelInput.value.trim()) {
+        channelInput.value = data.author_name;
       }
-      els.fetchStatus.textContent = '✅ 已自動帶入資訊，請確認並選擇訓練部位！';
+      statusEl.textContent = successHint;
     } catch {
-      els.fetchStatus.textContent = `⚠️ 無法自動讀取此 ${plat.label} 連結資訊，請手動輸入標題與頻道。`;
+      statusEl.textContent = `⚠️ 無法自動讀取此 ${plat.label} 連結資訊，請手動輸入標題與頻道。`;
     } finally {
-      els.fetchMetaBtn.disabled = false;
-      els.fetchMetaBtn.textContent = '自動抓取';
+      btnEl.disabled = false;
+      btnEl.textContent = '自動抓取';
     }
+  }
+
+  function fetchVideoMetadata() {
+    return fetchMetadataIntoForm({
+      urlInput: els.videoUrl,
+      titleInput: els.videoTitle,
+      channelInput: els.videoChannel,
+      statusEl: els.fetchStatus,
+      btnEl: els.fetchMetaBtn,
+      successHint: '✅ 已自動帶入資訊，請確認並選擇訓練部位！'
+    });
   }
 
   function handleVideoFormSubmit(e) {
@@ -683,6 +747,215 @@
     saveState();
     renderLibrary();
     showToast('已刪除影片');
+  }
+
+  // ---------- Dance Tutorial Library ----------
+  function getUniqueDanceChannels() {
+    const set = new Set();
+    (state.danceVideos || []).forEach(v => {
+      if (v.channel && v.channel.trim()) set.add(v.channel.trim());
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  }
+
+  function renderDanceFilterControls() {
+    const list = state.danceVideos || [];
+    const counts = { all: list.length };
+    DANCE_STYLES.forEach(s => (counts[s] = 0));
+    list.forEach(v => {
+      (v.styles || []).forEach(s => {
+        if (counts[s] !== undefined) counts[s] += 1;
+      });
+    });
+
+    const chips = [
+      `<button class="chip ${activeDanceStyleFilter === 'all' ? 'active' : ''}" data-style="all">全部 (${counts.all})</button>`,
+      ...DANCE_STYLES.map(s => {
+        const active = activeDanceStyleFilter === s ? 'active' : '';
+        return `<button class="chip ${active}" data-style="${escapeHtml(s)}">${escapeHtml(s)} (${counts[s]})</button>`;
+      })
+    ];
+    els.danceStyleChips.innerHTML = chips.join('');
+
+    const channels = getUniqueDanceChannels();
+    if (activeDanceChannelFilter !== 'all' && !channels.includes(activeDanceChannelFilter)) {
+      activeDanceChannelFilter = 'all';
+    }
+    els.danceChannelFilter.innerHTML = [
+      `<option value="all">全部舞者/頻道 (${channels.length})</option>`,
+      ...channels.map(ch => `<option value="${escapeHtml(ch)}">${escapeHtml(ch)}</option>`)
+    ].join('');
+    els.danceChannelFilter.value = activeDanceChannelFilter;
+
+    if (els.danceChannelDatalist) {
+      els.danceChannelDatalist.innerHTML = channels
+        .map(ch => `<option value="${escapeHtml(ch)}">`)
+        .join('');
+    }
+  }
+
+  function getFilteredDanceVideos() {
+    const q = danceSearchQuery.trim().toLowerCase();
+    return (state.danceVideos || []).filter(v => {
+      const plat = detectPlatform(v.url);
+      if (activeDancePlatformFilter !== 'all') {
+        if (activeDancePlatformFilter === 'other') {
+          if (['youtube', 'instagram', 'facebook'].includes(plat.key)) return false;
+        } else if (plat.key !== activeDancePlatformFilter) {
+          return false;
+        }
+      }
+      if (activeDanceStyleFilter !== 'all' && !(v.styles || []).includes(activeDanceStyleFilter)) {
+        return false;
+      }
+      if (activeDanceChannelFilter !== 'all' && v.channel !== activeDanceChannelFilter) {
+        return false;
+      }
+      if (q) {
+        const platAlias = plat.key === 'instagram' ? 'ig instagram' : plat.key === 'facebook' ? 'fb facebook' : plat.label;
+        const hay = `${v.title} ${v.channel} ${v.song || ''} ${v.notes || ''} ${(v.styles || []).join(' ')} ${platAlias}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderDanceLibrary() {
+    renderDanceFilterControls();
+    const list = getFilteredDanceVideos();
+    els.danceCount.textContent = `${list.length} 部影片`;
+
+    if (list.length === 0) {
+      els.danceGrid.innerHTML = '';
+      els.emptyDanceState.classList.remove('hidden');
+      return;
+    }
+    els.emptyDanceState.classList.add('hidden');
+
+    els.danceGrid.innerHTML = list.map(v => {
+      const plat = detectPlatform(v.url);
+      const thumb = getYouTubeThumb(v.url);
+      const thumbHtml = thumb
+        ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy"><span class="platform-corner-badge">${plat.icon} ${escapeHtml(plat.label)}</span>`
+        : `<div class="video-thumb-placeholder platform-${escapeHtml(plat.key)}"><span>${plat.icon}</span><div>${escapeHtml(plat.subLabel)}</div></div>`;
+
+      const songBadge = v.song ? `<span class="thumb-badge">🎵 ${escapeHtml(v.song)}</span>` : '';
+      const styleTags = (v.styles || []).map(s => `<span class="part-tag">${escapeHtml(s)}</span>`).join('');
+      const notesHtml = v.notes ? `<p class="video-notes">${escapeHtml(v.notes)}</p>` : '';
+
+      return `
+        <article class="video-card" data-id="${escapeHtml(v.id)}">
+          <a class="video-thumb-wrap" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">
+            ${thumbHtml}
+            ${songBadge}
+          </a>
+          <div class="video-body">
+            <h3 class="video-title">
+              <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.title)}</a>
+            </h3>
+            <div class="video-meta">
+              <span class="channel-pill">💃 ${escapeHtml(v.channel)}</span>
+              <span>· ${escapeHtml(plat.label)}</span>
+            </div>
+            <div class="tags-row">
+              ${styleTags}
+            </div>
+            ${notesHtml}
+            <div class="video-actions">
+              <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">▶ 開啟影片</a>
+              <div>
+                <button class="btn btn-ghost btn-sm edit-dance-btn" data-id="${escapeHtml(v.id)}">編輯</button>
+                <button class="btn btn-danger btn-sm delete-dance-btn" data-id="${escapeHtml(v.id)}">刪除</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderModalDanceStyles(selectedStyles = []) {
+    els.modalDanceStyles.innerHTML = DANCE_STYLES.map(style => {
+      const checked = selectedStyles.includes(style) ? 'checked' : '';
+      return `
+        <label class="check-chip">
+          <input type="checkbox" name="danceStyles" value="${escapeHtml(style)}" ${checked}>
+          <span>${escapeHtml(style)}</span>
+        </label>
+      `;
+    }).join('');
+  }
+
+  function openDanceModal(danceId = null) {
+    els.danceFetchStatus.textContent = '支援 YouTube、Instagram (Reels/貼文)、Facebook 影片或任何網頁';
+    if (danceId) {
+      const v = (state.danceVideos || []).find(item => item.id === danceId);
+      if (!v) return;
+      els.danceModalTitle.textContent = '編輯跳舞教學連結';
+      els.danceId.value = v.id;
+      els.danceUrl.value = v.url;
+      els.danceTitle.value = v.title;
+      els.danceChannel.value = v.channel;
+      els.danceSong.value = v.song || '';
+      els.danceNotes.value = v.notes || '';
+      renderModalDanceStyles(v.styles || []);
+    } else {
+      els.danceModalTitle.textContent = '新增跳舞教學連結';
+      els.danceForm.reset();
+      els.danceId.value = '';
+      renderModalDanceStyles([]);
+    }
+    els.danceModal.classList.remove('hidden');
+  }
+
+  function handleDanceFormSubmit(e) {
+    e.preventDefault();
+    const checkedStyles = Array.from(
+      els.modalDanceStyles.querySelectorAll('input[name="danceStyles"]:checked')
+    ).map(input => input.value);
+
+    if (checkedStyles.length === 0) {
+      showToast('請至少選擇一種舞風分類');
+      return;
+    }
+
+    const existingId = els.danceId.value;
+    const payload = {
+      id: existingId || uid(),
+      url: els.danceUrl.value.trim(),
+      title: els.danceTitle.value.trim(),
+      channel: els.danceChannel.value.trim(),
+      styles: checkedStyles,
+      song: els.danceSong.value.trim(),
+      notes: els.danceNotes.value.trim(),
+      createdAt: existingId
+        ? ((state.danceVideos || []).find(v => v.id === existingId)?.createdAt || Date.now())
+        : Date.now()
+    };
+
+    if (!Array.isArray(state.danceVideos)) state.danceVideos = [];
+    if (existingId) {
+      state.danceVideos = state.danceVideos.map(v => (v.id === existingId ? payload : v));
+      showToast('已更新跳舞影片資訊');
+    } else {
+      state.danceVideos.unshift(payload);
+      showToast('已新增跳舞教學連結');
+    }
+
+    saveState();
+    closeModal(els.danceModal);
+    renderDanceLibrary();
+  }
+
+  function deleteDanceVideo(id) {
+    const v = (state.danceVideos || []).find(item => item.id === id);
+    if (!v) return;
+    if (!confirm(`確定要刪除「${v.title}」嗎？`)) return;
+
+    state.danceVideos = state.danceVideos.filter(item => item.id !== id);
+    saveState();
+    renderDanceLibrary();
+    showToast('已刪除跳舞影片');
   }
 
   // ---------- Weekly Workout Planner ----------
@@ -1034,6 +1307,7 @@
   function applyCloudState(cloudData) {
     state = {
       videos: Array.isArray(cloudData.videos) ? cloudData.videos.filter(v => v && typeof v === 'object') : [],
+      danceVideos: Array.isArray(cloudData.danceVideos) ? cloudData.danceVideos.filter(v => v && typeof v === 'object') : [],
       plan: cloudData.plan && typeof cloudData.plan === 'object' ? cloudData.plan : createEmptyPlan(),
       settings: cloudData.settings || state.settings,
       updatedAt: Number(cloudData.updatedAt) || Date.now(),
@@ -1041,6 +1315,7 @@
     };
     saveState({ skipCloud: true, preserveTimestamp: true });
     renderLibrary();
+    renderDanceLibrary();
     renderPlanner();
     renderSyncStats();
   }
@@ -1207,7 +1482,11 @@
     els.syncStats.innerHTML = `
       <div class="stat-box">
         <div class="stat-value">${state.videos.length}</div>
-        <div class="stat-label">已收錄影片</div>
+        <div class="stat-label">健身影片</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-value">${(state.danceVideos || []).length}</div>
+        <div class="stat-label">跳舞影片</div>
       </div>
       <div class="stat-box">
         <div class="stat-value">${channels}</div>
@@ -1267,9 +1546,10 @@
 
       if (mode === 'overwrite') {
         state.videos = importedData.videos;
+        state.danceVideos = Array.isArray(importedData.danceVideos) ? importedData.danceVideos : [];
         state.plan = importedData.plan || createEmptyPlan();
         state.settings = importedData.settings || state.settings;
-        showToast(`✅ 已覆蓋匯入 ${state.videos.length} 部影片`);
+        showToast(`✅ 已覆蓋匯入 ${state.videos.length} 部健身 + ${state.danceVideos.length} 部跳舞影片`);
       } else {
         const existingUrls = new Set(state.videos.map(v => v.url));
         const existingIds = new Set(state.videos.map(v => v.id));
@@ -1280,11 +1560,22 @@
             added += 1;
           }
         });
-        showToast(`✅ 合併完成！新增了 ${added} 部影片`);
+        if (!Array.isArray(state.danceVideos)) state.danceVideos = [];
+        const existingDanceUrls = new Set(state.danceVideos.map(v => v.url));
+        const existingDanceIds = new Set(state.danceVideos.map(v => v.id));
+        let addedDance = 0;
+        (importedData.danceVideos || []).forEach(v => {
+          if (!existingDanceUrls.has(v.url) && !existingDanceIds.has(v.id)) {
+            state.danceVideos.push(v);
+            addedDance += 1;
+          }
+        });
+        showToast(`✅ 合併完成！新增 ${added} 部健身、${addedDance} 部跳舞影片`);
       }
 
       saveState();
       renderLibrary();
+      renderDanceLibrary();
       renderPlanner();
       renderSyncStats();
       els.importTextArea.value = '';
@@ -1300,9 +1591,58 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
-    // Open Add Video Modal
-    els.headerAddBtn.addEventListener('click', () => openVideoModal());
+    // Open Add Modal (context-aware: Dance tab opens Dance modal)
+    els.headerAddBtn.addEventListener('click', () => {
+      if (currentTab === 'dance') {
+        openDanceModal();
+      } else {
+        openVideoModal();
+      }
+    });
     els.emptyAddBtn.addEventListener('click', () => openVideoModal());
+    els.emptyDanceAddBtn.addEventListener('click', () => openDanceModal());
+
+    // Dance Library Events
+    els.danceSearchInput.addEventListener('input', e => {
+      danceSearchQuery = e.target.value;
+      renderDanceLibrary();
+    });
+    els.dancePlatformFilter.addEventListener('change', e => {
+      activeDancePlatformFilter = e.target.value;
+      renderDanceLibrary();
+    });
+    els.danceChannelFilter.addEventListener('change', e => {
+      activeDanceChannelFilter = e.target.value;
+      renderDanceLibrary();
+    });
+    els.danceStyleChips.addEventListener('click', e => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      activeDanceStyleFilter = chip.dataset.style;
+      renderDanceLibrary();
+    });
+    els.danceGrid.addEventListener('click', e => {
+      const editBtn = e.target.closest('.edit-dance-btn');
+      if (editBtn) {
+        openDanceModal(editBtn.dataset.id);
+        return;
+      }
+      const delBtn = e.target.closest('.delete-dance-btn');
+      if (delBtn) {
+        deleteDanceVideo(delBtn.dataset.id);
+      }
+    });
+    els.danceFetchMetaBtn.addEventListener('click', () => {
+      fetchMetadataIntoForm({
+        urlInput: els.danceUrl,
+        titleInput: els.danceTitle,
+        channelInput: els.danceChannel,
+        statusEl: els.danceFetchStatus,
+        btnEl: els.danceFetchMetaBtn,
+        successHint: '✅ 已自動帶入資訊，請確認並選擇舞風分類！'
+      });
+    });
+    els.danceForm.addEventListener('submit', handleDanceFormSubmit);
 
     // Search & Filters
     els.searchInput.addEventListener('input', e => {
@@ -1352,7 +1692,7 @@
       });
     });
 
-    [els.videoModal, els.dayModal].forEach(backdrop => {
+    [els.videoModal, els.danceModal, els.dayModal].forEach(backdrop => {
       backdrop.addEventListener('click', e => {
         if (e.target === backdrop) closeModal(backdrop);
       });
@@ -1566,9 +1906,11 @@
     els.clearAllBtn.addEventListener('click', () => {
       if (!confirm('確定要清空所有影片與課表資料嗎？此操作無法復原（建議先匯出備份）。')) return;
       state.videos = [];
+      state.danceVideos = [];
       state.plan = createEmptyPlan();
       saveState();
       renderLibrary();
+      renderDanceLibrary();
       renderPlanner();
       renderSyncStats();
       showToast('🗑️ 已清空所有資料');
@@ -1600,6 +1942,7 @@
   handlePairHash();
   bindEvents();
   renderLibrary();
+  renderDanceLibrary();
   renderPlanner();
   renderSyncUI();
   if (isCloudConfigured() && syncConfig.autoSync) {
