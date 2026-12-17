@@ -488,8 +488,10 @@
       });
     });
 
+    const starredCount = state.videos.filter(v => v.starred).length;
     const chips = [
       `<button class="chip ${activePartFilter === 'all' ? 'active' : ''}" data-part="all">全部 (${counts.all})</button>`,
+      `<button class="chip chip-star ${activePartFilter === 'starred' ? 'active' : ''}" data-part="starred">⭐ 精選 (${starredCount})</button>`,
       ...BODY_PARTS.map(p => {
         const active = activePartFilter === p ? 'active' : '';
         return `<button class="chip ${active}" data-part="${escapeHtml(p)}">${escapeHtml(p)} (${counts[p]})</button>`;
@@ -526,7 +528,9 @@
           return false;
         }
       }
-      if (activePartFilter !== 'all' && !(v.parts || []).includes(activePartFilter)) {
+      if (activePartFilter === 'starred') {
+        if (!v.starred) return false;
+      } else if (activePartFilter !== 'all' && !(v.parts || []).includes(activePartFilter)) {
         return false;
       }
       if (activeChannelFilter !== 'all' && v.channel !== activeChannelFilter) {
@@ -564,16 +568,20 @@
       const partTags = (v.parts || []).map(p => `<span class="part-tag">${escapeHtml(p)}</span>`).join('');
       const notesHtml = v.notes ? `<p class="video-notes">${escapeHtml(v.notes)}</p>` : '';
 
+      const isStarred = Boolean(v.starred);
       return `
-        <article class="video-card" data-id="${escapeHtml(v.id)}">
+        <article class="video-card ${isStarred ? 'is-starred' : ''}" data-id="${escapeHtml(v.id)}">
           <a class="video-thumb-wrap" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">
             ${thumbHtml}
             ${equipmentBadge}
           </a>
           <div class="video-body">
-            <h3 class="video-title">
-              <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.title)}</a>
-            </h3>
+            <div class="video-title-row">
+              <h3 class="video-title">
+                <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.title)}</a>
+              </h3>
+              <button type="button" class="star-btn ${isStarred ? 'is-starred' : ''} star-video-btn" data-id="${escapeHtml(v.id)}" title="${isStarred ? '取消星號' : '標記為特別觀看'}">${isStarred ? '★' : '☆'}</button>
+            </div>
             <div class="video-meta">
               <span class="channel-pill">📺 ${escapeHtml(v.channel)}</span>
               <span>· ${escapeHtml(plat.label)}</span>
@@ -714,6 +722,7 @@
       parts: checkedParts,
       equipment: els.videoEquipment.value.trim(),
       notes: els.videoNotes.value.trim(),
+      starred: existingId ? Boolean(state.videos.find(v => v.id === existingId)?.starred) : false,
       createdAt: existingId
         ? (state.videos.find(v => v.id === existingId)?.createdAt || Date.now())
         : Date.now()
@@ -768,8 +777,10 @@
       });
     });
 
+    const starredCount = list.filter(v => v.starred).length;
     const chips = [
       `<button class="chip ${activeDanceStyleFilter === 'all' ? 'active' : ''}" data-style="all">全部 (${counts.all})</button>`,
+      `<button class="chip chip-star ${activeDanceStyleFilter === 'starred' ? 'active' : ''}" data-style="starred">⭐ 精選 (${starredCount})</button>`,
       ...DANCE_STYLES.map(s => {
         const active = activeDanceStyleFilter === s ? 'active' : '';
         return `<button class="chip ${active}" data-style="${escapeHtml(s)}">${escapeHtml(s)} (${counts[s]})</button>`;
@@ -805,7 +816,9 @@
           return false;
         }
       }
-      if (activeDanceStyleFilter !== 'all' && !(v.styles || []).includes(activeDanceStyleFilter)) {
+      if (activeDanceStyleFilter === 'starred') {
+        if (!v.starred) return false;
+      } else if (activeDanceStyleFilter !== 'all' && !(v.styles || []).includes(activeDanceStyleFilter)) {
         return false;
       }
       if (activeDanceChannelFilter !== 'all' && v.channel !== activeDanceChannelFilter) {
@@ -843,16 +856,20 @@
       const styleTags = (v.styles || []).map(s => `<span class="part-tag">${escapeHtml(s)}</span>`).join('');
       const notesHtml = v.notes ? `<p class="video-notes">${escapeHtml(v.notes)}</p>` : '';
 
+      const isStarred = Boolean(v.starred);
       return `
-        <article class="video-card" data-id="${escapeHtml(v.id)}">
+        <article class="video-card ${isStarred ? 'is-starred' : ''}" data-id="${escapeHtml(v.id)}">
           <a class="video-thumb-wrap" href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">
             ${thumbHtml}
             ${songBadge}
           </a>
           <div class="video-body">
-            <h3 class="video-title">
-              <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.title)}</a>
-            </h3>
+            <div class="video-title-row">
+              <h3 class="video-title">
+                <a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(v.title)}</a>
+              </h3>
+              <button type="button" class="star-btn ${isStarred ? 'is-starred' : ''} star-dance-btn" data-id="${escapeHtml(v.id)}" title="${isStarred ? '取消星號' : '標記為特別觀看'}">${isStarred ? '★' : '☆'}</button>
+            </div>
             <div class="video-meta">
               <span class="channel-pill">💃 ${escapeHtml(v.channel)}</span>
               <span>· ${escapeHtml(plat.label)}</span>
@@ -928,6 +945,7 @@
       styles: checkedStyles,
       song: els.danceSong.value.trim(),
       notes: els.danceNotes.value.trim(),
+      starred: existingId ? Boolean((state.danceVideos || []).find(v => v.id === existingId)?.starred) : false,
       createdAt: existingId
         ? ((state.danceVideos || []).find(v => v.id === existingId)?.createdAt || Date.now())
         : Date.now()
@@ -1622,6 +1640,17 @@
       renderDanceLibrary();
     });
     els.danceGrid.addEventListener('click', e => {
+      const starBtn = e.target.closest('.star-dance-btn');
+      if (starBtn) {
+        const target = (state.danceVideos || []).find(v => v.id === starBtn.dataset.id);
+        if (target) {
+          target.starred = !target.starred;
+          saveState();
+          renderDanceLibrary();
+          showToast(target.starred ? '⭐ 已加入跳舞精選觀看' : '已取消星號標記');
+        }
+        return;
+      }
       const editBtn = e.target.closest('.edit-dance-btn');
       if (editBtn) {
         openDanceModal(editBtn.dataset.id);
@@ -1669,6 +1698,17 @@
 
     // Video Card Actions
     els.videoGrid.addEventListener('click', e => {
+      const starBtn = e.target.closest('.star-video-btn');
+      if (starBtn) {
+        const target = state.videos.find(v => v.id === starBtn.dataset.id);
+        if (target) {
+          target.starred = !target.starred;
+          saveState();
+          renderLibrary();
+          showToast(target.starred ? '⭐ 已加入健身精選觀看' : '已取消星號標記');
+        }
+        return;
+      }
       const editBtn = e.target.closest('.edit-video-btn');
       if (editBtn) {
         openVideoModal(editBtn.dataset.id);

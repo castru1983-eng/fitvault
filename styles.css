@@ -421,6 +421,11 @@ textarea:focus {
   border-color: #3b4f7a;
 }
 
+.video-card.is-starred {
+  border-color: rgba(245, 158, 11, 0.55);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.16);
+}
+
 .video-thumb-wrap {
   position: relative;
   display: block;
@@ -505,11 +510,49 @@ textarea:focus {
   flex: 1;
 }
 
+.video-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .video-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 650;
   line-height: 1.35;
+  flex: 1;
+}
+
+.star-btn {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.star-btn:hover {
+  border-color: var(--warning);
+  color: #fbbf24;
+}
+
+.star-btn.is-starred {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+
+.chip.chip-star.active {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #451a03;
 }
 
 .video-title a {
