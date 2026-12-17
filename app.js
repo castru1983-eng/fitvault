@@ -210,6 +210,8 @@
     videoEquipment: document.getElementById('videoEquipment'),
     videoCoverData: document.getElementById('videoCoverData'),
     videoCoverInput: document.getElementById('videoCoverInput'),
+    videoCoverScreenBtn: document.getElementById('videoCoverScreenBtn'),
+    videoCoverPasteBtn: document.getElementById('videoCoverPasteBtn'),
     videoCoverClearBtn: document.getElementById('videoCoverClearBtn'),
     videoCoverPreviewWrap: document.getElementById('videoCoverPreviewWrap'),
     videoCoverPreview: document.getElementById('videoCoverPreview'),
@@ -230,6 +232,8 @@
     danceSong: document.getElementById('danceSong'),
     danceCoverData: document.getElementById('danceCoverData'),
     danceCoverInput: document.getElementById('danceCoverInput'),
+    danceCoverScreenBtn: document.getElementById('danceCoverScreenBtn'),
+    danceCoverPasteBtn: document.getElementById('danceCoverPasteBtn'),
     danceCoverClearBtn: document.getElementById('danceCoverClearBtn'),
     danceCoverPreviewWrap: document.getElementById('danceCoverPreviewWrap'),
     danceCoverPreview: document.getElementById('danceCoverPreview'),
@@ -291,6 +295,18 @@
     return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
   }
 
+  function drawScaledCanvas(sourceEl, srcWidth, srcHeight, maxWidth = 480, quality = 0.72) {
+    const scale = srcWidth > maxWidth ? maxWidth / srcWidth : 1;
+    const w = Math.max(1, Math.round(srcWidth * scale));
+    const h = Math.max(1, Math.round(srcHeight * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(sourceEl, 0, 0, w, h);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+
   function compressImageToDataUrl(file, maxWidth = 480, quality = 0.72) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -299,20 +315,50 @@
         const img = new Image();
         img.onerror = () => reject(new Error('圖片格式不支援'));
         img.onload = () => {
-          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
-          const w = Math.round(img.width * scale);
-          const h = Math.round(img.height * scale);
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
+          resolve(drawScaledCanvas(img, img.width, img.height, maxWidth, quality));
         };
         img.src = ev.target.result;
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  async function captureScreenFrame() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+      throw new Error('此裝置瀏覽器不支援螢幕擷取，請先截圖後點「選擇照片」或「貼上截圖」');
+    }
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { cursor: 'never' },
+      audio: false
+    });
+    try {
+      const video = document.createElement('video');
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      // Wait briefly for the first rendered frame
+      await new Promise(r => setTimeout(r, 150));
+      if (!video.videoWidth || !video.videoHeight) {
+        throw new Error('無法取得畫面內容');
+      }
+      return drawScaledCanvas(video, video.videoWidth, video.videoHeight);
+    } finally {
+      stream.getTracks().forEach(track => track.stop());
+    }
+  }
+
+  async function readClipboardImageBlob() {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      throw new Error('請直接按 Ctrl+V 貼上截圖，或點「選擇照片」上傳');
+    }
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      const imgType = item.types.find(t => t.startsWith('image/'));
+      if (imgType) {
+        return item.getType(imgType);
+      }
+    }
+    throw new Error('剪貼簿中沒有圖片，請先截圖或複製圖片');
   }
 
   function setCoverPreview(prefix, dataUrl) {
@@ -334,7 +380,11 @@
 
   function bindCoverUploader(prefix) {
     const fileInput = els[`${prefix}CoverInput`];
+    const screenBtn = els[`${prefix}CoverScreenBtn`];
+    const pasteBtn = els[`${prefix}CoverPasteBtn`];
     const clearBtn = els[`${prefix}CoverClearBtn`];
+    const modalEl = els[`${prefix}Modal`];
+
     fileInput.addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -348,6 +398,45 @@
         fileInput.value = '';
       }
     });
+
+    screenBtn.addEventListener('click', async () => {
+      try {
+        const dataUrl = await captureScreenFrame();
+        setCoverPreview(prefix, dataUrl);
+        showToast('🖥️ 已擷取畫面作為封面！');
+      } catch (err) {
+        if (err && err.name === 'NotAllowedError') return;
+        showToast(`⚠️ ${err.message || '擷取畫面失敗'}`);
+      }
+    });
+
+    pasteBtn.addEventListener('click', async () => {
+      try {
+        const blob = await readClipboardImageBlob();
+        const dataUrl = await compressImageToDataUrl(blob);
+        setCoverPreview(prefix, dataUrl);
+        showToast('📋 已貼上截圖作為封面！');
+      } catch (err) {
+        showToast(`⚠️ ${err.message || '貼上失敗'}`);
+      }
+    });
+
+    modalEl.addEventListener('paste', async e => {
+      const items = Array.from(e.clipboardData?.items || []);
+      const imgItem = items.find(it => it.type && it.type.startsWith('image/'));
+      if (!imgItem) return;
+      const file = imgItem.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        setCoverPreview(prefix, dataUrl);
+        showToast('📋 已貼上截圖作為封面！');
+      } catch (err) {
+        showToast(`❌ ${err.message}`);
+      }
+    });
+
     clearBtn.addEventListener('click', () => setCoverPreview(prefix, ''));
   }
 

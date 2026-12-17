@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>FitVault — 健身教學整理與一週課表</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261217b">
+  <link rel="stylesheet" href="styles.css?v=20261217c">
 </head>
 <body>
   <div class="app-shell">
@@ -377,11 +377,14 @@
           <input type="hidden" id="videoCoverData">
           <div class="cover-upload-row">
             <label class="btn btn-secondary btn-sm file-upload-btn">
-              📷 選擇 / 上傳封面
+              📷 選擇照片
               <input type="file" id="videoCoverInput" accept="image/*" hidden>
             </label>
-            <button type="button" id="videoCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除封面</button>
+            <button type="button" id="videoCoverScreenBtn" class="btn btn-secondary btn-sm">🖥️ 擷取畫面</button>
+            <button type="button" id="videoCoverPasteBtn" class="btn btn-secondary btn-sm">📋 貼上截圖</button>
+            <button type="button" id="videoCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除</button>
           </div>
+          <small class="form-hint">電腦可用「擷取畫面」直接抓分頁，或截圖後按 Ctrl+V / 點「貼上截圖」</small>
           <div id="videoCoverPreviewWrap" class="cover-preview-wrap hidden">
             <img id="videoCoverPreview" alt="封面預覽">
           </div>
@@ -447,11 +450,14 @@
           <input type="hidden" id="danceCoverData">
           <div class="cover-upload-row">
             <label class="btn btn-secondary btn-sm file-upload-btn">
-              📷 選擇 / 上傳封面
+              📷 選擇照片
               <input type="file" id="danceCoverInput" accept="image/*" hidden>
             </label>
-            <button type="button" id="danceCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除封面</button>
+            <button type="button" id="danceCoverScreenBtn" class="btn btn-secondary btn-sm">🖥️ 擷取畫面</button>
+            <button type="button" id="danceCoverPasteBtn" class="btn btn-secondary btn-sm">📋 貼上截圖</button>
+            <button type="button" id="danceCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除</button>
           </div>
+          <small class="form-hint">電腦可用「擷取畫面」直接抓分頁，或截圖後按 Ctrl+V / 點「貼上截圖」</small>
           <div id="danceCoverPreviewWrap" class="cover-preview-wrap hidden">
             <img id="danceCoverPreview" alt="封面預覽">
           </div>
@@ -514,6 +520,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261217b"></script>
+  <script src="app.js?v=20261217c"></script>
 </body>
 </html>
