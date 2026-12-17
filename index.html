@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>FitVault — 健身教學整理與一週課表</title>
   <link rel="manifest" href="manifest.json">
-  <link rel="stylesheet" href="styles.css?v=20261217">
+  <link rel="stylesheet" href="styles.css?v=20261217b">
 </head>
 <body>
   <div class="app-shell">
@@ -373,6 +373,21 @@
         </div>
 
         <div class="form-group">
+          <label>自訂封面照片（選填，推薦 IG / FB 影片截圖上傳）</label>
+          <input type="hidden" id="videoCoverData">
+          <div class="cover-upload-row">
+            <label class="btn btn-secondary btn-sm file-upload-btn">
+              📷 選擇 / 上傳封面
+              <input type="file" id="videoCoverInput" accept="image/*" hidden>
+            </label>
+            <button type="button" id="videoCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除封面</button>
+          </div>
+          <div id="videoCoverPreviewWrap" class="cover-preview-wrap hidden">
+            <img id="videoCoverPreview" alt="封面預覽">
+          </div>
+        </div>
+
+        <div class="form-group">
           <label for="videoNotes">動作重點 / 個人筆記（選填）</label>
           <textarea id="videoNotes" rows="3" placeholder="例如：手肘內收約 45 度、下放慢 3 秒..."></textarea>
         </div>
@@ -425,6 +440,21 @@
         <div class="form-group">
           <label for="danceSong">搭配歌曲 / 音樂名稱（選填）</label>
           <input type="text" id="danceSong" placeholder="例如：NewJeans - Super Shy">
+        </div>
+
+        <div class="form-group">
+          <label>自訂封面照片（選填，推薦 IG / FB 影片截圖上傳）</label>
+          <input type="hidden" id="danceCoverData">
+          <div class="cover-upload-row">
+            <label class="btn btn-secondary btn-sm file-upload-btn">
+              📷 選擇 / 上傳封面
+              <input type="file" id="danceCoverInput" accept="image/*" hidden>
+            </label>
+            <button type="button" id="danceCoverClearBtn" class="btn btn-ghost btn-sm hidden">✕ 移除封面</button>
+          </div>
+          <div id="danceCoverPreviewWrap" class="cover-preview-wrap hidden">
+            <img id="danceCoverPreview" alt="封面預覽">
+          </div>
         </div>
 
         <div class="form-group">
@@ -484,6 +514,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=20261217"></script>
+  <script src="app.js?v=20261217b"></script>
 </body>
 </html>

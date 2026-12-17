@@ -208,6 +208,11 @@
     channelDatalist: document.getElementById('channelDatalist'),
     modalBodyParts: document.getElementById('modalBodyParts'),
     videoEquipment: document.getElementById('videoEquipment'),
+    videoCoverData: document.getElementById('videoCoverData'),
+    videoCoverInput: document.getElementById('videoCoverInput'),
+    videoCoverClearBtn: document.getElementById('videoCoverClearBtn'),
+    videoCoverPreviewWrap: document.getElementById('videoCoverPreviewWrap'),
+    videoCoverPreview: document.getElementById('videoCoverPreview'),
     videoNotes: document.getElementById('videoNotes'),
 
     // Dance Modal
@@ -223,6 +228,11 @@
     danceChannelDatalist: document.getElementById('danceChannelDatalist'),
     modalDanceStyles: document.getElementById('modalDanceStyles'),
     danceSong: document.getElementById('danceSong'),
+    danceCoverData: document.getElementById('danceCoverData'),
+    danceCoverInput: document.getElementById('danceCoverInput'),
+    danceCoverClearBtn: document.getElementById('danceCoverClearBtn'),
+    danceCoverPreviewWrap: document.getElementById('danceCoverPreviewWrap'),
+    danceCoverPreview: document.getElementById('danceCoverPreview'),
     danceNotes: document.getElementById('danceNotes'),
 
     // Day Modal
@@ -279,6 +289,66 @@
   function getYouTubeThumb(url) {
     const id = extractYouTubeId(url);
     return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+  }
+
+  function compressImageToDataUrl(file, maxWidth = 480, quality = 0.72) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('讀取圖片失敗'));
+      reader.onload = ev => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('圖片格式不支援'));
+        img.onload = () => {
+          const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+          const w = Math.round(img.width * scale);
+          const h = Math.round(img.height * scale);
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function setCoverPreview(prefix, dataUrl) {
+    const dataEl = els[`${prefix}CoverData`];
+    const clearBtn = els[`${prefix}CoverClearBtn`];
+    const wrap = els[`${prefix}CoverPreviewWrap`];
+    const img = els[`${prefix}CoverPreview`];
+    dataEl.value = dataUrl || '';
+    if (dataUrl) {
+      img.src = dataUrl;
+      wrap.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+    } else {
+      img.removeAttribute('src');
+      wrap.classList.add('hidden');
+      clearBtn.classList.add('hidden');
+    }
+  }
+
+  function bindCoverUploader(prefix) {
+    const fileInput = els[`${prefix}CoverInput`];
+    const clearBtn = els[`${prefix}CoverClearBtn`];
+    fileInput.addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageToDataUrl(file);
+        setCoverPreview(prefix, dataUrl);
+        showToast('📷 已載入封面照片（已自動壓縮以利同步）');
+      } catch (err) {
+        showToast(`❌ ${err.message}`);
+      } finally {
+        fileInput.value = '';
+      }
+    });
+    clearBtn.addEventListener('click', () => setCoverPreview(prefix, ''));
   }
 
   function detectPlatform(url) {
@@ -559,7 +629,7 @@
 
     els.videoGrid.innerHTML = list.map(v => {
       const plat = detectPlatform(v.url);
-      const thumb = getYouTubeThumb(v.url);
+      const thumb = v.cover || getYouTubeThumb(v.url);
       const thumbHtml = thumb
         ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy"><span class="platform-corner-badge">${plat.icon} ${escapeHtml(plat.label)}</span>`
         : `<div class="video-thumb-placeholder platform-${escapeHtml(plat.key)}"><span>${plat.icon}</span><div>${escapeHtml(plat.subLabel)}</div></div>`;
@@ -634,12 +704,14 @@
         els.videoEquipment.appendChild(opt);
       }
       els.videoEquipment.value = eq;
+      setCoverPreview('video', v.cover || '');
       els.videoNotes.value = v.notes || '';
       renderModalBodyParts(v.parts || []);
     } else {
       els.videoModalTitle.textContent = '新增健身教學連結';
       els.videoForm.reset();
       els.videoId.value = '';
+      setCoverPreview('video', '');
       renderModalBodyParts([]);
     }
     els.videoModal.classList.remove('hidden');
@@ -721,6 +793,7 @@
       channel: els.videoChannel.value.trim(),
       parts: checkedParts,
       equipment: els.videoEquipment.value.trim(),
+      cover: els.videoCoverData.value || '',
       notes: els.videoNotes.value.trim(),
       starred: existingId ? Boolean(state.videos.find(v => v.id === existingId)?.starred) : false,
       createdAt: existingId
@@ -847,7 +920,7 @@
 
     els.danceGrid.innerHTML = list.map(v => {
       const plat = detectPlatform(v.url);
-      const thumb = getYouTubeThumb(v.url);
+      const thumb = v.cover || getYouTubeThumb(v.url);
       const thumbHtml = thumb
         ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(v.title)}" loading="lazy"><span class="platform-corner-badge">${plat.icon} ${escapeHtml(plat.label)}</span>`
         : `<div class="video-thumb-placeholder platform-${escapeHtml(plat.key)}"><span>${plat.icon}</span><div>${escapeHtml(plat.subLabel)}</div></div>`;
@@ -914,12 +987,14 @@
       els.danceTitle.value = v.title;
       els.danceChannel.value = v.channel;
       els.danceSong.value = v.song || '';
+      setCoverPreview('dance', v.cover || '');
       els.danceNotes.value = v.notes || '';
       renderModalDanceStyles(v.styles || []);
     } else {
       els.danceModalTitle.textContent = '新增跳舞教學連結';
       els.danceForm.reset();
       els.danceId.value = '';
+      setCoverPreview('dance', '');
       renderModalDanceStyles([]);
     }
     els.danceModal.classList.remove('hidden');
@@ -944,6 +1019,7 @@
       channel: els.danceChannel.value.trim(),
       styles: checkedStyles,
       song: els.danceSong.value.trim(),
+      cover: els.danceCoverData.value || '',
       notes: els.danceNotes.value.trim(),
       starred: existingId ? Boolean((state.danceVideos || []).find(v => v.id === existingId)?.starred) : false,
       createdAt: existingId
@@ -1723,6 +1799,8 @@
     // Video Modal
     els.fetchMetaBtn.addEventListener('click', fetchVideoMetadata);
     els.videoForm.addEventListener('submit', handleVideoFormSubmit);
+    bindCoverUploader('video');
+    bindCoverUploader('dance');
 
     // Close Modals
     document.querySelectorAll('.close-modal').forEach(btn => {
